@@ -684,6 +684,24 @@ if(IOS)document.addEventListener('input',e=>{
  if(!/^\d{2}:\d{2}$/.test(field.value)){field.value=modal.data.time;return}
  modal.data.time=field.value;$('#sheet [data-time-text]').textContent=timeText(field.value);
 });
+// The phone puts its picker under the field only where it fits, and over what is above it otherwise (owner, 2026-12-31). So the button
+// moves up first: on mousedown, which an iPhone sends once a tap is certain and just before the field gets the focus and the picker.
+const PICKER_ROOM=340;
+if(IOS){
+ const sheet=$('#sheet');let closing=0;
+ sheet.addEventListener('mousedown',e=>{
+  if(!e.target.matches?.('[data-phone-time]'))return;
+  clearTimeout(closing);
+  const field=e.target,missing=()=>Math.ceil(PICKER_ROOM-(innerHeight-field.getBoundingClientRect().bottom));
+  if(missing()<=0)return;
+  sheet.style.setProperty('--time-room',(parseFloat(sheet.style.getPropertyValue('--time-room'))||0)+missing()+'px');sheet.classList.add('time-room');
+  // A sheet that is as tall as it can be scrolls instead.
+  if(missing()>0)$('#sheet .sheet-body').scrollTop+=missing();
+ });
+ // A moment later, so a tap that closed the picker still lands on what it was meant for.
+ sheet.addEventListener('focusout',e=>{if(e.target.matches?.('[data-phone-time]'))closing=setTimeout(closeTimeRoom,300)});
+}
+function closeTimeRoom(){const sheet=$('#sheet');sheet.classList.remove('time-room');sheet.style.removeProperty('--time-room')}
 // The wheels change the time without drawing the sheet again, so a turning wheel is never replaced.
 let timeWheels=null;
 function placeTimeWheels(){const panel=$('#sheet .time-panel');timeWheels=panel?mountWheels(panel,{get:()=>modal?.data.time??'12:00',set:time=>{if(!modal)return;modal.data.time=time;$('#sheet [data-time-text]').textContent=timeText(time)}}):null}
@@ -753,7 +771,7 @@ function askBeforeClosing(){
  return true;
 }
 function keepWriting(){$('#sheet .leave-ask')?.remove();$('#sheet .sheet-body').inert=$('#sheet .sheet-footer').inert=false}
-function openSheet(kind,data={}){const from=modal;if(NOTE_SHEETS.has(kind)!==NOTE_SHEETS.has(modal?.kind))void setPrivateScreen(NOTE_SHEETS.has(kind));modal={kind,data:structuredClone(data),optionsOpen:kind==='plan'&&Boolean(data.id)};modal.first=from?.under?.kind===kind?from.under.first:sheetContents();modal.under=data.back&&from?{kind:from.kind,first:from.first}:null;picker=null;timeOpen=false;renderSheet();$('#sheet').showModal();}
+function openSheet(kind,data={}){closeTimeRoom();const from=modal;if(NOTE_SHEETS.has(kind)!==NOTE_SHEETS.has(modal?.kind))void setPrivateScreen(NOTE_SHEETS.has(kind));modal={kind,data:structuredClone(data),optionsOpen:kind==='plan'&&Boolean(data.id)};modal.first=from?.under?.kind===kind?from.under.first:sheetContents();modal.under=data.back&&from?{kind:from.kind,first:from.first}:null;picker=null;timeOpen=false;renderSheet();$('#sheet').showModal();}
 function closeSheet(){if(NOTE_SHEETS.has(modal?.kind))void setPrivateScreen(false);modal=null;picker=null;timeOpen=false;$('#sheet').close();$('#sheet').innerHTML='';}
 function renderSheet(){if(!modal)return;const old=$('.sheet-body')?.scrollTop||0,d=modal.data;let title='',sub='',html='',saveLabel='저장하기';switch(modal.kind){
 case'memory': {
