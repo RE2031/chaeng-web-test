@@ -228,9 +228,9 @@ function coupleNames(me,partner){
  const wide=[...me+partner].reduce((n,c)=>n+(/[\u0000-\u02ff]/.test(c)?.62:1),0);
  return `<span class="home-couple-names" style="--n:${wide.toFixed(1)}"><b>${escape(me)}</b> <i aria-hidden="true">♥</i> <b>${escape(partner)}</b></span>`;
 }
-// A newer web version is already on the device (sw.js). It never loads by itself: something may be half written.
+// A newer web version is already on the device (sw.js). Once the app is in use it never loads by itself: something may be half written.
 function updateNote(){return `<div class="notify-off">${icon('celebration')}<p><strong>새 버전이 준비됐어요</strong><span>지금 기록을 저장하고 새로 열어요.</span></p>${btn('새로 열기','use-update','primary')}</div>`}
-// Waiting since last time: used right as the app opens, when nothing can be half written yet. Tried once a visit, so a phone where it
+// Found just after opening: used at once if nothing was touched, so nothing can be half written. Tried once a visit, so a phone where it
 // doesn't work isn't sent round in circles; the note on Home is there then.
 let touched=NATIVE;
 if(!NATIVE)for(const type of['pointerdown','keydown'])addEventListener(type,()=>{touched=true},{capture:true,once:true});
