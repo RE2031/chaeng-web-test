@@ -29,6 +29,8 @@ export async function sendInquiry(inquiry){
  const answer=await response.json();
  if(answer?.ok!==true||answer.id!==inquiry.id)throw Object.assign(new Error('not taken'),{code:answer?.code});
 }
-export function mailLink({kind,text},info){
- return`mailto:${MAIL}?subject=${encodeURIComponent(`[챙겼어?] ${kind}`)}&body=${encodeURIComponent(`${text.trim()}\r\n\r\n---\r\n${info.version}\r\n${info.device}`)}`;
-}
+const mailBody=({text},info)=>`${text.trim()}\r\n\r\n---\r\n${info.version}\r\n${info.device}`;
+const mailSubject=({kind})=>`[챙겼어?] ${kind}`;
+export const mailLink=(inquiry,info)=>`mailto:${MAIL}?subject=${encodeURIComponent(mailSubject(inquiry))}&body=${encodeURIComponent(mailBody(inquiry,info))}`;
+// The same mail to paste into any other mail app, for a phone whose mail app isn't set up.
+export const mailText=(inquiry,info)=>`받는 사람: ${MAIL}\n제목: ${mailSubject(inquiry)}\n\n${mailBody(inquiry,info).replace(/\r\n/g,'\n')}`;

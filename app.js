@@ -9,7 +9,7 @@ import{applyBackup}from'./model.js';
 import{wheelHtml,mountWheels,stepTime,timeText,WHEELS}from'./time-wheel.js';
 import{iosPlace,watchUpdate,useUpdate}from'./web-app.js';
 import{readBackupMark,saveBackupMark,shareCalendar}from'./native.js';
-import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,senderInfo,inquiryProblem,sendInquiry,mailLink}from'./web-inquiry.js';
+import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,senderInfo,inquiryProblem,sendInquiry,mailLink,mailText}from'./web-inquiry.js';
 import{comingPlans,comingOccasions,calendarEvents,icsText,shortHash}from'./calendar.js';
 // False in the web app. What only a phone app can do (reminders, the lock screen) is then not shown. The choices already in the
 // records stay as they are, so a backup keeps them for Android.
@@ -521,10 +521,10 @@ function inquiryPage(){
   ${byMail?'':`<label class="field"><span>답장받을 이메일 (선택)</span><input data-inquiry="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="100" value="${escape(q.email)}"${sending?' readonly':''}></label>`}
   <label class="inquiry-trap" aria-hidden="true">비워 두세요<input data-inquiry="website" tabindex="-1" autocomplete="off" value=""></label>
   <div class="inquiry-info"><strong>함께 보내는 정보</strong><p>챙겼어? ${escape(info.version)}<br>${escape(info.device)}</p><p>데이트 기록, 사진, 애칭, 노트는 보내지 않아요.</p></div>
-  ${inquiryStatus==='failed'?`<div class="inquiry-result" role="alert"><strong>보내지 못했을 수 있어요</strong><p>${escape(inquiryNote)} 쓴 글은 그대로 있어요.</p>${btn('이메일로 보내기','inquiry-mail','outline full')}</div>`:''}
+  ${inquiryStatus==='failed'?`<div class="inquiry-result" role="alert"><strong>보내지 못했을 수 있어요</strong><p>${escape(inquiryNote)} 쓴 글은 그대로 있어요.</p>${btn('이메일로 보내기','inquiry-mail','outline full')}${btn('내용 복사하기','inquiry-copy','outline full')}</div>`:''}
   <p class="error" data-inquiry-error role="alert" hidden></p>
-  ${byMail?btn('이메일로 보내기','inquiry-mail','primary full'):btn(sending?'보내는 중…':inquiryStatus==='failed'?'다시 보내기':'문의 보내기','inquiry-send','primary full',sending?'disabled':'')}
-  <p class="small muted">${byMail?`메일 앱에서 확인한 뒤 보내요. 메일 앱이 열리지 않으면 ${MAIL}으로 보내 주세요.`:'개인정보가 담긴 내용은 적지 않아도 돼요.'}</p>${textBtn('개인정보 처리방침','inquiry-privacy')}</div>`;
+  ${byMail?btn('이메일로 보내기','inquiry-mail','primary full')+btn('내용 복사하기','inquiry-copy','outline full'):btn(sending?'보내는 중…':inquiryStatus==='failed'?'다시 보내기':'문의 보내기','inquiry-send','primary full',sending?'disabled':'')}
+  <p class="small muted">${byMail?`메일 앱에서 확인한 뒤 보내요. 메일 앱이 열리지 않으면 내용을 복사해 쓰는 메일 앱에서 ${MAIL}으로 보내 주세요.`:'개인정보가 담긴 내용은 적지 않아도 돼요.'}</p>${textBtn('개인정보 처리방침','inquiry-privacy')}</div>`;
 }
 function drawInquiry(){if(!welcomeView)render()}
 function inquiryBlocked(){const problem=inquiryProblem(inquiry),el=$('[data-inquiry-error]');if(problem&&el){el.textContent=problem;el.hidden=false;el.scrollIntoView({block:'nearest'})}return Boolean(problem)}
@@ -541,6 +541,7 @@ async function submitInquiry(){
  drawInquiry();
 }
 function mailInquiry(){if(!inquiryBlocked())location.href=mailLink(inquiry,senderInfo())}
+async function copyInquiry(){if(inquiryBlocked())return;try{await navigator.clipboard.writeText(mailText(inquiry,senderInfo()));toast('문의 내용과 받는 주소를 복사했어요.')}catch{toast('복사하지 못했어요. 내용을 길게 눌러 복사해 주세요.')}}
 // A tab always opens at the top: the page being left goes back up while it is out of view (owner, 2026-12-21).
 function setActivePage(page){if(page!==active){const pages=$$('.page'),pager=$('.pager');if(pager)resetHidden(pager);else if(pages[active])pages[active].scrollTop=0;}active=page;}
 function syncNav(page=active){$$('.nav-item').forEach((n,i)=>{const on=String(i===page);if(n.getAttribute('aria-selected')!==on)n.setAttribute('aria-selected',on)})}
@@ -672,7 +673,24 @@ async function sendCalendar(d){
  finally{sheet.loading=false}
 }
 function memoryPicker(count,limit){return `<div class="memory-picker"><button type="button" class="memory-photo-pick" id="memory-photo-pick" data-action="pick-memory-photo"><span class="memory-picker-icon">${icon('album')}</span><span class="memory-picker-copy"><strong class="memory-picker-title">사진 선택하기</strong><small>휴대폰에서 고르기</small></span><span class="memory-picker-count">${count}/${limit}장</span></button><input type="file" accept="image/*" id="memory-file" ${limit>1?'multiple':''} hidden></div>`}
-function openSheet(kind,data={}){if(NOTE_SHEETS.has(kind)!==NOTE_SHEETS.has(modal?.kind))void setPrivateScreen(NOTE_SHEETS.has(kind));modal={kind,data:structuredClone(data),optionsOpen:kind==='plan'&&Boolean(data.id)};picker=null;timeOpen=false;renderSheet();$('#sheet').showModal();}
+// ---------- Closing with something unsaved (web app; owner, 2026-12-31) ----------
+// What a sheet held when it opened. One left for another and come back to keeps its first contents, so what was written before still
+// counts as unsaved. Only choosing a kind of date isn't worth asking about (a season also sets its day by itself).
+function sheetContents(){const{step,kept,back,...d}=modal.data;if(modal.kind==='plan'){if(isSeasonType(d.type))delete d.date;delete d.type}return JSON.stringify(d)}
+const ASKING_SHEETS=new Set(['ann','auto','item','memory','plan','profile','template','private-note','today-note']);
+const unsaved=()=>!NATIVE&&!modal?.loading&&ASKING_SHEETS.has(modal?.kind)&&modal.first!==sheetContents();
+// Asks inside the sheet, which stays as it is underneath. true when it asked (or, asked already, went back to writing).
+function askBeforeClosing(){
+ if($('#sheet .leave-ask')){keepWriting();return true}
+ if(!unsaved())return false;
+ document.activeElement?.blur();
+ $('#sheet .sheet-body').inert=$('#sheet .sheet-footer').inert=true;
+ $('#sheet').insertAdjacentHTML('beforeend',`<div class="leave-ask" role="alertdialog" aria-labelledby="leave-title" aria-describedby="leave-text"><div><strong id="leave-title">저장하지 않고 닫을까요?</strong><p id="leave-text">바꾼 내용은 사라져요.</p>${btn('계속 쓰기','leave-stay','primary full')}${btn('저장하지 않고 닫기','leave-close','outline full')}</div></div>`);
+ $('#sheet [data-action="leave-stay"]').focus();
+ return true;
+}
+function keepWriting(){$('#sheet .leave-ask')?.remove();$('#sheet .sheet-body').inert=$('#sheet .sheet-footer').inert=false}
+function openSheet(kind,data={}){const from=modal;if(NOTE_SHEETS.has(kind)!==NOTE_SHEETS.has(modal?.kind))void setPrivateScreen(NOTE_SHEETS.has(kind));modal={kind,data:structuredClone(data),optionsOpen:kind==='plan'&&Boolean(data.id)};modal.first=from?.under?.kind===kind?from.under.first:sheetContents();modal.under=data.back&&from?{kind:from.kind,first:from.first}:null;picker=null;timeOpen=false;renderSheet();$('#sheet').showModal();}
 function closeSheet(){if(NOTE_SHEETS.has(modal?.kind))void setPrivateScreen(false);modal=null;picker=null;timeOpen=false;$('#sheet').close();$('#sheet').innerHTML='';}
 function renderSheet(){if(!modal)return;const old=$('.sheet-body')?.scrollTop||0,d=modal.data;let title='',sub='',html='',saveLabel='저장하기';switch(modal.kind){
 case'memory': {
@@ -1048,7 +1066,7 @@ case'new-item':openSheet('item',{title:'',note:'',important:false});break;
 case'edit-item':openSheet('item',current().items.find(i=>i.id===id));break;
 case'delete-item':if(modal?.kind!=='item')break;current().items=current().items.filter(i=>i.id!==modal.data.id);persist();closeSheet();render();break;
 case'template':openSheet('template',{type:'피크닉',lines:defaultList(state,'피크닉').join('\n')});break;
-case'template-type':if(modal?.kind!=='template'||modal.loading||modal.data.type===value)break;modal.data.type=value;modal.data.lines=defaultList(state,value).join('\n');renderSheet();break;
+case'template-type':if(modal?.kind!=='template'||modal.loading||modal.data.type===value)break;modal.data.type=value;modal.data.lines=defaultList(state,value).join('\n');modal.first=sheetContents();renderSheet();break;
 case'template-reset':if(modal?.kind!=='template'||modal.loading)break;modal.data.lines=(templates[modal.data.type]??packTemplates[modal.data.type]??seasonPacks[modal.data.type]?.items??[]).join('\n');renderSheet();break;
 case'plan-next':case'plan-back':modal.data.step=a==='plan-next'?2:1;picker=null;timeOpen=false;renderSheet();$('.sheet-body').scrollTop=0;break;
 case'occasion':{
@@ -1096,6 +1114,7 @@ case'calendar':{
 case'inquiry-kind':inquiry.kind=value;keepInquiry();$$('[data-action="inquiry-kind"]').forEach(chip=>{const on=chip.dataset.value===value;chip.classList.toggle('active',on);chip.setAttribute('aria-pressed',String(on))});break;
 case'inquiry-send':void submitInquiry();break;
 case'inquiry-mail':mailInquiry();break;
+case'inquiry-copy':void copyInquiry();break;
 case'inquiry-new':inquiry=newInquiry();inquiryStatus='';drawInquiry();break;
 case'inquiry-privacy':openLegal('privacy');break;
 case'backup-guide':openSheet('settings');$('#sheet .backup-group').scrollIntoView();break;
@@ -1118,11 +1137,13 @@ case'drive-again':openRestore();break;
 case'drive-mode':modal.data.mode=value;renderSheet();break;
 case'enable-notifications':enableNotifications().then(result=>{if(result==='granted'){syncReminders(reminders(state));toast('알림을 켰어요.')}refreshNotify()}).catch(error=>console.warn(error));break;
 case'contact':if(SUPPORT_EMAIL)openUrl(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('챙겼어? 문의')}`);break;
-case'close':closeOrBack();break;
+case'close':if(!askBeforeClosing())closeOrBack();break;
+case'leave-stay':keepWriting();break;
+case'leave-close':closeOrBack();break;
 case'save':if(!modal?.loading)saveSheet();break;
 case'welcome-save':Object.assign(state.settings,{me:welcomeDraft.me.trim(),partner:welcomeDraft.partner.trim(),start:welcomeDraft.start,onboarded:true});welcomeView=false;picker=null;persist();render();break;
 }});
-$('#sheet').addEventListener('cancel',()=>{if(NOTE_SHEETS.has(modal?.kind))void setPrivateScreen(false);modal=null;picker=null;timeOpen=false});
+$('#sheet').addEventListener('cancel',e=>{if(askBeforeClosing()){e.preventDefault();return}if(NOTE_SHEETS.has(modal?.kind))void setPrivateScreen(false);modal=null;picker=null;timeOpen=false});
 $('#viewer').addEventListener('close',()=>{viewer=null;$('#viewer').innerHTML=''});
 $('#viewer').addEventListener('click',e=>{if(e.target===$('#viewer'))closeViewer()});
 {let x0=null;$('#viewer').addEventListener('touchstart',e=>{x0=e.touches.length===1?e.touches[0].clientX:null},{passive:true});
@@ -1306,7 +1327,7 @@ function applyTheme(){setBarStyle(false)}
 // Android back button, or the browser's back in the web app: close what is open first, then step back towards Home, then leave the app.
 onBackButton(()=>{
  if(viewer){closeViewer();return true}
- if(modal){closeOrBack();return true}
+ if(modal){if(!askBeforeClosing())closeOrBack();return true}
  if(welcomeView)return false;
  if(active===1&&selected){selected=null;showRemaining=false;if(openedFromHistory)active=historyPage;openedFromHistory=false;render();resetPrepScroll();return true}
  if(active!==0){go(0);return true}
