@@ -675,33 +675,7 @@ function planName(d,before){
  const occasion=d.type===ANNIVERSARY_TYPE?cleanOccasion(d.occasion):null;
  return{title:occasion?occasion.name:before?.occasion?d.type:d.title.trim()||d.type,occasion};
 }
-// On an iPhone the phone's own time wheel, which ticks under the finger: a web app can't make the phone tick by itself (owner, 2026-12-31).
-// The real field lies unseen over the button, so a tap opens it.
-function timeChoice(time){if(IOS)return `<label class="choice phone-time"><span class="choice-symbol">${icon('clock')}</span><span class="choice-text"><small>몇 시에 만날까요?</small><strong data-time-text>${timeText(time)}</strong></span>${icon('down')}<input type="time" data-phone-time required value="${escape(time)}" aria-label="몇 시에 만날까요?"></label>`;return `<button type="button" class="choice" data-action="time-open" aria-expanded="${timeOpen}"><span class="choice-symbol">${icon('clock')}</span><span class="choice-text"><small>몇 시에 만날까요?</small><strong data-time-text>${timeText(time)}</strong></span>${icon(timeOpen?'up':'down')}</button>${timeOpen?`<div class="time-panel"><p class="small muted">위아래로 밀거나 눌러서 골라요</p><div class="time-adjust">${wheelHtml('hour',time,icon)}<span class="time-colon" aria-hidden="true">:</span>${wheelHtml('minute',time,icon)}</div></div>`:''}`}
-if(IOS)document.addEventListener('input',e=>{
- const field=e.target;if(!field.matches?.('[data-phone-time]')||!modal)return;
- // The phone's picker can also empty the field: the time from before stays.
- if(!/^\d{2}:\d{2}$/.test(field.value)){field.value=modal.data.time;return}
- modal.data.time=field.value;$('#sheet [data-time-text]').textContent=timeText(field.value);
-});
-// The phone puts its picker under the field only where it fits, and over what is above it otherwise (owner, 2026-12-31). So the button
-// moves up first: on mousedown, which an iPhone sends once a tap is certain and just before the field gets the focus and the picker.
-const PICKER_ROOM=340;
-if(IOS){
- const sheet=$('#sheet');let closing=0;
- sheet.addEventListener('mousedown',e=>{
-  if(!e.target.matches?.('[data-phone-time]'))return;
-  clearTimeout(closing);
-  const field=e.target,missing=()=>Math.ceil(PICKER_ROOM-(innerHeight-field.getBoundingClientRect().bottom));
-  if(missing()<=0)return;
-  sheet.style.setProperty('--time-room',(parseFloat(sheet.style.getPropertyValue('--time-room'))||0)+missing()+'px');sheet.classList.add('time-room');
-  // A sheet that is as tall as it can be scrolls instead.
-  if(missing()>0)$('#sheet .sheet-body').scrollTop+=missing();
- });
- // A moment later, so a tap that closed the picker still lands on what it was meant for.
- sheet.addEventListener('focusout',e=>{if(e.target.matches?.('[data-phone-time]'))closing=setTimeout(closeTimeRoom,300)});
-}
-function closeTimeRoom(){const sheet=$('#sheet');sheet.classList.remove('time-room');sheet.style.removeProperty('--time-room')}
+function timeChoice(time){return `<button type="button" class="choice" data-action="time-open" aria-expanded="${timeOpen}"><span class="choice-symbol">${icon('clock')}</span><span class="choice-text"><small>몇 시에 만날까요?</small><strong data-time-text>${timeText(time)}</strong></span>${icon(timeOpen?'up':'down')}</button>${timeOpen?`<div class="time-panel"><p class="small muted">위아래로 밀거나 눌러서 골라요</p><div class="time-adjust">${wheelHtml('hour',time,icon)}<span class="time-colon" aria-hidden="true">:</span>${wheelHtml('minute',time,icon)}</div></div>`:''}`}
 // The wheels change the time without drawing the sheet again, so a turning wheel is never replaced.
 let timeWheels=null;
 function placeTimeWheels(){const panel=$('#sheet .time-panel');timeWheels=panel?mountWheels(panel,{get:()=>modal?.data.time??'12:00',set:time=>{if(!modal)return;modal.data.time=time;$('#sheet [data-time-text]').textContent=timeText(time)}}):null}
@@ -771,7 +745,7 @@ function askBeforeClosing(){
  return true;
 }
 function keepWriting(){$('#sheet .leave-ask')?.remove();$('#sheet .sheet-body').inert=$('#sheet .sheet-footer').inert=false}
-function openSheet(kind,data={}){closeTimeRoom();const from=modal;if(NOTE_SHEETS.has(kind)!==NOTE_SHEETS.has(modal?.kind))void setPrivateScreen(NOTE_SHEETS.has(kind));modal={kind,data:structuredClone(data),optionsOpen:kind==='plan'&&Boolean(data.id)};modal.first=from?.under?.kind===kind?from.under.first:sheetContents();modal.under=data.back&&from?{kind:from.kind,first:from.first}:null;picker=null;timeOpen=false;renderSheet();$('#sheet').showModal();}
+function openSheet(kind,data={}){const from=modal;if(NOTE_SHEETS.has(kind)!==NOTE_SHEETS.has(modal?.kind))void setPrivateScreen(NOTE_SHEETS.has(kind));modal={kind,data:structuredClone(data),optionsOpen:kind==='plan'&&Boolean(data.id)};modal.first=from?.under?.kind===kind?from.under.first:sheetContents();modal.under=data.back&&from?{kind:from.kind,first:from.first}:null;picker=null;timeOpen=false;renderSheet();$('#sheet').showModal();}
 function closeSheet(){if(NOTE_SHEETS.has(modal?.kind))void setPrivateScreen(false);modal=null;picker=null;timeOpen=false;$('#sheet').close();$('#sheet').innerHTML='';}
 function renderSheet(){if(!modal)return;const old=$('.sheet-body')?.scrollTop||0,d=modal.data;let title='',sub='',html='',saveLabel='저장하기';switch(modal.kind){
 case'memory': {
@@ -825,12 +799,13 @@ case'undo-restore':title='복원 전으로 되돌릴까요?';html=undoHtml();sav
 case'push-ask':title='잊지 않게 알려 드릴까요?';html=`<p>${d.ann?'기념일 아침에':'데이트 전날 저녁과 2시간 전에'} 휴대폰으로 알려 드려요.</p><p class="small muted">알릴 시각과 이 휴대폰으로 알림을 보낼 주소만 알림 서버에 저장하고, 일정 이름과 기록은 보내지 않아요. 설정에서 언제든 켜고 끌 수 있어요.</p>${btn('나중에','close','text-btn full',pushBusy?'disabled':'')}`;saveLabel=pushBusy?'켜는 중…':'알림 받기';break;
 case'confirm':title=d.title;html=`<p>${escape(d.text)}</p>`;saveLabel='삭제';break;
 }$('#sheet').innerHTML=`<span class="handle" aria-hidden="true"></span><div class="sheet-heading"><h2 id="sheet-title">${escape(title)}</h2><button class="icon-btn" data-action="close" aria-label="닫기">${icon('close')}</button></div>${sub?`<p class="sheet-subtitle">${sub}</p>`:''}<div class="sheet-body">${html}<p id="form-error" class="error" role="alert" hidden></p></div><footer class="sheet-footer">${btn(saveLabel,modal.kind==='plan-menu'||modal.kind==='settings'||modal.kind==='seasons'||modal.kind==='plan'&&d.step!==1&&takenSeason(d).length?'close':modal.kind==='plan'&&d.step===1?'plan-next':'save','primary full')}</footer>`;$('.sheet-body').scrollTop=old;placeTimeWheels();if(picker?.mode==='years')requestAnimationFrame(()=>{const container=$('[data-years]'),chosen=container?.querySelector('.active');if(chosen)container.scrollTop=Math.max(0,chosen.offsetTop-container.offsetTop-80)});}
-// Web app (owner, 2026-12-31): the screen moves to a calendar that opens, with its date above it. Where both don't fit, the
-// calendar comes first. A month with more weeks is followed too.
-function showCalendar(){
- const calendar=$('#sheet[open] .calendar')??$('.welcome .calendar'),box=calendar?.closest('.sheet-body,.welcome');
+// Web app (owner, 2026-12-31): the screen moves to a calendar or time wheels that open under their button, with the button above
+// them. Where both don't fit, what opened comes first. A month with more weeks is followed too.
+function showCalendar(){showOpened('.calendar','date-open')}
+function showOpened(panel,action){
+ const opened=$('#sheet[open] '+panel)??$('.welcome '+panel),box=opened?.closest('.sheet-body,.welcome');
  if(NATIVE||!box)return;
- const row=$$('[data-action="date-open"]').find(b=>b.getAttribute('aria-expanded')==='true'),view=box.getBoundingClientRect(),end=calendar.getBoundingClientRect().bottom+12,start=row.getBoundingClientRect().top-12;
+ const row=$$(`[data-action="${action}"]`).find(b=>b.getAttribute('aria-expanded')==='true'),view=box.getBoundingClientRect(),end=opened.getBoundingClientRect().bottom+12,start=row.getBoundingClientRect().top-12;
  const move=end-start<=box.clientHeight?(start<view.top||end>view.bottom?start-view.top:0):end-view.bottom;
  if(Math.abs(move)>1)box.scrollBy({top:move,behavior:reduced()?'instant':'smooth'});
 }
@@ -1178,14 +1153,14 @@ case'occasion':{
 }
 case'occasion-more':if(modal?.kind==='plan'){modal.data.occasionCount=(modal.data.occasionCount??6)+12;renderSheet()}break;
 case'type':modal.data.type=value;renderSheet();break;
-case'date-open':{const field=button.dataset.fieldName;if(picker?.field===field)picker=null;else{const s=context()[field]||localDay(),[year,month]=dateParts(s);picker={field,year,month,max:button.dataset.max,mode:'days'}}refreshEditor();showCalendar();break;}
+case'date-open':{if(!NATIVE)timeOpen=false;const field=button.dataset.fieldName;if(picker?.field===field)picker=null;else{const s=context()[field]||localDay(),[year,month]=dateParts(s);picker={field,year,month,max:button.dataset.max,mode:'days'}}refreshEditor();showCalendar();break;}
 case'cal-prev':case'cal-next':{const month=new Date(picker.year,picker.month-1+(a==='cal-prev'?-1:1),1);picker.year=month.getFullYear();picker.month=month.getMonth()+1;refreshEditor();showCalendar();break;}
 case'cal-years':picker.mode=picker.mode==='years'?'days':'years';refreshEditor();break;
 case'cal-months':picker.mode=picker.mode==='months'?'days':'months';refreshEditor();break;
 case'cal-year':picker.year=Number(value);if(picker.max&&picker.year===Number(picker.max.slice(0,4)))picker.month=Math.min(picker.month,Number(picker.max.slice(5,7)));picker.mode='months';refreshEditor();break;
 case'cal-month':picker.month=Number(value);picker.mode='days';refreshEditor();showCalendar();break;
 case'cal-day':context()[picker.field]=value;picker=null;refreshEditor();break;
-case'time-open':timeOpen=!timeOpen;renderSheet();if(timeOpen)$('#sheet .time-panel').scrollIntoView({block:'nearest'});break;
+case'time-open':timeOpen=!timeOpen;if(!NATIVE)picker=null;renderSheet();if(timeOpen){if(NATIVE)$('#sheet .time-panel').scrollIntoView({block:'nearest'});else showOpened('.time-panel','time-open')}break;
 case'time-step':timeWheels?.change(stepTime(modal.data.time,button.dataset.part,Number(button.dataset.step)));break;
 case'time-pick':timeWheels?.change(WHEELS[button.dataset.part].set(modal.data.time,Number(button.dataset.index)));break;
 case'new-ann':openSheet('ann',{title:'',date:localDay(),annual:true,note:'',notify:!NATIVE&&pushOn()});break;
