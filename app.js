@@ -7,7 +7,7 @@ import{driveAvailable,driveNative,readDriveLink,saveDriveLink,readUndo,saveUndo,
 import{createDriveBackup,counts,hasRecords,errorCode}from'./drive-backup.js';
 import{applyBackup}from'./model.js';
 import{wheelHtml,mountWheels,stepTime,timeText,WHEELS}from'./time-wheel.js';
-import{PUSH_SERVER,readPush,pushOn,pushLate,pushPermission,turnOnPush,turnOffPush}from'./web-push.js';
+import{PUSH_SERVER,readPush,pushOn,pushLate,pushPermission,mayOfferPush,pushOffered,turnOnPush,turnOffPush}from'./web-push.js';
 import{iosPlace,watchUpdate,useUpdate}from'./web-app.js';
 import{readBackupMark,saveBackupMark,shareCalendar}from'./native.js';
 import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,senderInfo,inquiryProblem,sendInquiry,readPosts,mailLink,mailText}from'./web-inquiry.js';
@@ -775,6 +775,7 @@ case'drive-restore':title='드라이브에서 복원';html=driveRestoreHtml(d);s
 case'drive-off':title='구글 계정 연결 해제';html=driveOffHtml();saveLabel=driveBusy?'처리하는 중…':'연결만 해제하기';break;
 case'drive-wipe':title='드라이브 백업을 모두 지울까요?';html=driveWipeHtml();saveLabel=driveBusy?'지우는 중…':'백업 지우고 연결 해제하기';break;
 case'undo-restore':title='복원 전으로 되돌릴까요?';html=undoHtml();saveLabel='복원 전으로 되돌리기';break;
+case'push-ask':title='잊지 않게 알려 드릴까요?';html=`<p>${d.ann?'기념일 아침에':'데이트 전날 저녁과 2시간 전에'} 휴대폰으로 알려 드려요.</p><p class="small muted">알릴 시각과 이 휴대폰으로 알림을 보낼 주소만 알림 서버에 저장하고, 일정 이름과 기록은 보내지 않아요. 설정에서 언제든 켜고 끌 수 있어요.</p>${btn('나중에','close','text-btn full',pushBusy?'disabled':'')}`;saveLabel=pushBusy?'켜는 중…':'알림 받기';break;
 case'confirm':title=d.title;html=`<p>${escape(d.text)}</p>`;saveLabel='삭제';break;
 }$('#sheet').innerHTML=`<span class="handle" aria-hidden="true"></span><div class="sheet-heading"><h2 id="sheet-title">${escape(title)}</h2><button class="icon-btn" data-action="close" aria-label="닫기">${icon('close')}</button></div>${sub?`<p class="sheet-subtitle">${sub}</p>`:''}<div class="sheet-body">${html}<p id="form-error" class="error" role="alert" hidden></p></div><footer class="sheet-footer">${btn(saveLabel,modal.kind==='plan-menu'||modal.kind==='settings'||modal.kind==='seasons'||modal.kind==='plan'&&d.step!==1&&takenSeason(d).length?'close':modal.kind==='plan'&&d.step===1?'plan-next':'save','primary full')}</footer>`;$('.sheet-body').scrollTop=old;placeTimeWheels();if(picker?.mode==='years')requestAnimationFrame(()=>{const container=$('[data-years]'),chosen=container?.querySelector('.active');if(chosen)container.scrollTop=Math.max(0,chosen.offsetTop-container.offsetTop-80)});}
 // Web app (owner, 2026-12-31): the screen moves to a calendar that opens, with its date above it. Where both don't fit, the
@@ -802,9 +803,9 @@ async function saveNewDate(d,id){
  state.plans=plans;syncWidget();
  if(modal===m){selected=id;showRemaining=false;active=1;closeSheet();}
  render();toast('데이트를 저장했어요.');
- syncReminders(reminders(state));
+ syncReminders(reminders(state));offerPush({plan:id});
 }
-async function saveSheet(){if(!modal)return;const d=modal.data;if(modal.kind==='legal'||modal.kind==='install'){closeOrBack();return}
+async function saveSheet(){if(!modal)return;const d=modal.data;let added=null;if(modal.kind==='legal'||modal.kind==='install'){closeOrBack();return}
 if(modal.kind==='today-note'){
  const sheet=modal;
  if(sheet.loading)return;
@@ -867,10 +868,10 @@ case'memory': {
  return;
 }
 case'profile':Object.assign(state.settings,{me:d.me.trim(),partner:d.partner.trim(),start:d.start,homePhoto:isPhoto(d.homePhoto)?d.homePhoto:null});break;
-case'plan':{if(!d.date||!d.time)return error('날짜와 시간을 골라주세요.');if(takenSeason(d).length){renderSheet();return;}const id=d.id||uid();if(d.id){const p=state.plans.find(p=>p.id===id);const{title,occasion}=planName(d,p);Object.assign(p,{title,dateTime:d.date+'T'+d.time,evening:d.evening,twoHours:d.twoHours});if(occasion)p.occasion=occasion;else delete p.occasion}else if(d.copyId){const source=state.plans.find(p=>p.id===d.copyId);const{title,occasion}=planName(d);state.plans.push({...copyPlan(source,id,d.date,d.time),title,evening:d.evening,twoHours:d.twoHours,...(occasion&&{occasion})})}else{return saveNewDate(d,id);}selected=id;showRemaining=false;active=1;break;}
+case'plan':{if(!d.date||!d.time)return error('날짜와 시간을 골라주세요.');if(takenSeason(d).length){renderSheet();return;}const id=d.id||uid();if(d.id){const p=state.plans.find(p=>p.id===id);const{title,occasion}=planName(d,p);Object.assign(p,{title,dateTime:d.date+'T'+d.time,evening:d.evening,twoHours:d.twoHours});if(occasion)p.occasion=occasion;else delete p.occasion}else if(d.copyId){const source=state.plans.find(p=>p.id===d.copyId);const{title,occasion}=planName(d);state.plans.push({...copyPlan(source,id,d.date,d.time),title,evening:d.evening,twoHours:d.twoHours,...(occasion&&{occasion})});added={plan:id}}else{return saveNewDate(d,id);}selected=id;showRemaining=false;active=1;break;}
 case'item':{if(!d.title.trim())return error('준비물 이름을 입력해 주세요.');const p=current();if(d.id)Object.assign(p.items.find(i=>i.id===d.id),{title:d.title.trim(),note:d.note.trim(),important:d.important});else p.items.push({...d,id:uid(),title:d.title.trim(),checked:false});break;}
 case'template':{const lines=d.lines.split('\n').map(s=>s.trim()).filter(Boolean);if(!lines.length)return error('준비물을 한 가지 이상 적어 주세요.');state.templates[d.type]=lines;break;}
-case'ann':{if(!d.title.trim())return error('기념일 이름을 입력해 주세요.');const entry={...d,id:d.id||uid(),title:d.title.trim()};if(d.id)Object.assign(state.anniversaries.find(a=>a.id===d.id),entry);else state.anniversaries.push(entry);break;}
+case'ann':{if(!d.title.trim())return error('기념일 이름을 입력해 주세요.');const entry={...d,id:d.id||uid(),title:d.title.trim()};if(d.id)Object.assign(state.anniversaries.find(a=>a.id===d.id),entry);else{state.anniversaries.push(entry);added={ann:entry.id}}break;}
 case'calendar':void sendCalendar(d);return;
 case'drive-connect':void connectDrive();return;
 case'drive-first':openRestore();return;
@@ -878,6 +879,7 @@ case'drive-restore':void saveDriveRestore();return;
 case'drive-off':void leaveDrive(false);return;
 case'drive-wipe':void leaveDrive(true);return;
 case'undo-restore':void undoRestore();return;
+case'push-ask':void acceptPush(modal);return;
 case'auto':state.preferences[d.key]={note:d.note.trim(),notify:d.notify};break;
 case'import':{if(modal.loading)return;let incoming=d.state;modal.loading=true;try{incoming=await moveInlinePhotos(d.state,storePhoto)}catch{modal.loading=false;return error('사진을 옮기지 못했어요. 휴대폰 저장 공간을 확인해 주세요.')}const saved=await commitRecords(restoreBackup(state,incoming));if(modal)modal.loading=false;if(!saved)return error('저장 공간이 부족해 불러오지 못했어요. 지금 기록은 그대로 있어요.');if(!NATIVE)backedUp();closeSheet();render();toast('백업을 불러왔어요.');return;}
 case'confirm':
@@ -903,7 +905,7 @@ case'confirm':
  }
  if(d.target==='ann')state.anniversaries=state.anniversaries.filter(a=>a.id!==d.id);
  break;
-}persist();closeSheet();render();toast('저장했어요.');}
+}persist();closeSheet();render();toast('저장했어요.');if(added)offerPush(added);}
 document.addEventListener('input',e=>{const input=e.target;if(input.dataset.inquiry){inquiry[input.dataset.inquiry]=input.value;const count=$('[data-inquiry-count]');if(count)count.textContent=`${inquiry.text.length}/${TEXT_LIMIT}`;keepInquiry();return}if(input.dataset.field){context()[input.dataset.field]=input.value;}});
 async function resizePhoto(file){
  const bitmap=await createImageBitmap(file);
@@ -1137,7 +1139,7 @@ case'cal-day':context()[picker.field]=value;picker=null;refreshEditor();break;
 case'time-open':timeOpen=!timeOpen;renderSheet();if(timeOpen)$('#sheet .time-panel').scrollIntoView({block:'nearest'});break;
 case'time-step':timeWheels?.change(stepTime(modal.data.time,button.dataset.part,Number(button.dataset.step)));break;
 case'time-pick':timeWheels?.change(WHEELS[button.dataset.part].set(modal.data.time,Number(button.dataset.index)));break;
-case'new-ann':openSheet('ann',{title:'',date:localDay(),annual:true,note:'',notify:false});break;
+case'new-ann':openSheet('ann',{title:'',date:localDay(),annual:true,note:'',notify:!NATIVE&&pushOn()});break;
 case'edit-ann':{const key=button.dataset.key;if(key.startsWith('custom'))openSheet('ann',state.anniversaries.find(a=>'custom'+a.id===key));else openSheet('auto',occasions(state,localDay()).find(a=>a.key===key));break;}
 case'delete-ann':openSheet('confirm',{title:'기념일을 삭제할까요?',text:reminding()?'메모와 예약 알림도 삭제돼요.':'적어 둔 메모도 삭제돼요.',target:'ann',id:modal.data.id});break;
 case'private-note':void openNote();break;
@@ -1211,19 +1213,34 @@ function pushHtml(){
  if(may==='no')return group(text('이 브라우저에서는 알림을 받을 수 없어요. 아이폰은 iOS 16.4 이상이어야 해요. 캘린더에 추가하면 캘린더가 알려 줘요.'));
  if(may==='denied')return group(text('이 휴대폰에서 챙겼어? 알림이 꺼져 있어요. 휴대폰 설정 → 알림 → 챙겼어?에서 허용한 뒤 다시 열어 주세요.'));
  if(!pushOn()||may!=='granted')return group(text('데이트 전날과 2시간 전, 기념일에 알려 드려요. 알릴 시각과 이 휴대폰으로 알림을 보낼 주소만 알림 서버에 저장하고, 일정 이름과 기록은 보내지 않아요.')+btn(pushBusy?'켜는 중…':'알림 켜기','push-on','primary full',pushBusy?'disabled':''));
- return group((pushLate()?`<p class="small backup-state due">바뀐 일정을 알림 서버에 아직 전하지 못했어요. 인터넷에 연결되면 다시 전해요.</p>`:text('알림이 켜져 있어요. 새로 넣은 기념일은 기념일 창에서 알림을 켜 주세요.'))+toggle('알림에 일정 이름 보이기',!s.privateNotifications,'privateNotifications','setting',true)+toggle('기념일 일주일 전에도 알림',s.weekBefore,'weekBefore','setting')+text('휴대폰이 꺼져 있거나 인터넷이 안 되면 알림이 늦거나 오지 않을 수 있어요.')+textBtn(pushBusy?'끄는 중…':'알림 끄기','push-off',pushBusy?'disabled':''));
+ return group((pushLate()?`<p class="small backup-state due">바뀐 일정을 알림 서버에 아직 전하지 못했어요. 인터넷에 연결되면 다시 전해요.</p>`:text('알림이 켜져 있어요. 알림을 켜기 전에 넣은 기념일은 기념일 창에서 켜 주세요.'))+toggle('알림에 일정 이름 보이기',!s.privateNotifications,'privateNotifications','setting',true)+toggle('기념일 일주일 전에도 알림',s.weekBefore,'weekBefore','setting')+text('휴대폰이 꺼져 있거나 인터넷이 안 되면 알림이 늦거나 오지 않을 수 있어요.')+textBtn(pushBusy?'끄는 중…':'알림 끄기','push-off',pushBusy?'disabled':''));
 }
-function drawPush(){if(modal?.kind==='settings')renderSheet()}
+function drawPush(){if(modal?.kind==='settings'||modal?.kind==='push-ask')renderSheet()}
+// After the first new date or anniversary is saved: asked once, never again.
+function offerPush({plan,ann}){
+ if(NATIVE||modal||!mayOfferPush()||plan&&!reminders(state).some(r=>r.planId===plan))return;
+ pushOffered();openSheet('push-ask',{ann:ann??null});
+}
+async function acceptPush(sheet){
+ const result=await switchPush(true);
+ // Turned on from an anniversary: that one too.
+ const entry=result==='granted'&&state.anniversaries.find(a=>a.id===sheet.data.ann);
+ if(entry){entry.notify=true;persist();render()}
+ if(modal!==sheet)return;
+ if(result)closeSheet();else renderSheet();
+}
 async function switchPush(on){
- if(pushBusy)return;
+ let answer=null;
+ if(pushBusy)return answer;
  pushBusy=true;
  try{
   // Nothing may be waited for before this: the phone asks for permission only straight from a tap.
   const work=on?turnOnPush(reminders(state)):turnOffPush();drawPush();
-  const result=await work;
+  const result=await work;answer=result??'off';
   toast(!on?'알림을 껐어요.':result==='granted'?'알림을 켰어요.':'알림을 허용하지 않아 켜지 않았어요.');
  }catch(problem){console.warn(problem);toast(on?'알림을 켜지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.':'알림을 끄지 못했어요. 다시 해 주세요.')}
  pushBusy=false;if(!welcomeView)render();drawPush();
+ return answer;
 }
 function settingsHtml(){const s=state.settings;return `${pushHtml()}${!NATIVE?'':`<section class="settings-group"><h3>알림</h3>${notifyPermission&&notifyPermission!=='granted'?`<div class="notify-off">${icon('bell')}<p><strong>알림이 꺼져 있어요</strong><span>기념일과 약속 알림을 받으려면 알림을 켜 주세요.</span></p><button type="button" class="btn primary" data-action="enable-notifications">알림 켜기</button></div>`:''}${toggle('알림에 일정 이름 보이기',!s.privateNotifications,'privateNotifications','setting',true)}<p class="small muted">끄면 일정 이름 없이 “곧 약속 시간이에요”처럼만 알려요.</p>${toggle('기념일 일주일 전에도 알림',s.weekBefore,'weekBefore','setting')}<p class="small muted">알림을 켠 기념일마다 일주일 전 저녁 7시에 한 번 더 알려요. 선물이나 예약을 챙길 시간이에요.</p>${LOCK_NOTICE?`${toggle('잠금화면에 함께한 날 띄우기',Boolean(s.lockNotice),'lockNotice','setting')}<p class="small muted">${s.start?'잠금화면과 알림창에 ‘함께한 지 N일’과 두 사람 애칭이 늘 떠 있어요. 소리는 나지 않고, 날마다 저절로 바뀌어요.':'만난 날을 넣으면 잠금화면에 ‘함께한 지 N일’을 띄울 수 있어요.'}</p>`:''}</section>`}
  ${IN_BROWSER?`<section class="settings-group"><h3>홈 화면</h3><p class="small muted">지금은 ${PLACE}에서 쓰고 있어요. 한동안 열지 않으면 기록이 지워질 수 있으니 홈 화면에 추가해 주세요.</p>${textBtn('홈 화면에 추가하고 기록 옮기기','install-guide')}</section>`:''}

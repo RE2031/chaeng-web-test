@@ -6,13 +6,16 @@ import{onHomeScreen,iosPlace}from'./web-app.js';
 // Both empty until the owner has set the server up: reminders are then not offered at all.
 export const PUSH_SERVER='https://chaeng-push.chaenggyeosseo.workers.dev';
 export const PUSH_KEY='BBwrWLefNLsttbAU6SEORnJYVv7WLYTDAffhJwyaf8mVRf9MemGMlOnWZEb7CfUiNYT7oabVX5T_Mwas3P8PDmY';
-const LINK='chaeng-web-push.json',LIST='chaeng-web-reminders.json';
+const LINK='chaeng-web-push.json',LIST='chaeng-web-reminders.json',ASKED='chaeng-web-push-asked';
 
 // link: {id, endpoint, sent, removing}: null when reminders are off on this device. `sent` is what the server last confirmed.
-let link=null,wanted=[],running=null,again=false,timer=null,failed=false;
+let link=null,wanted=[],running=null,again=false,timer=null,failed=false,asked=false;
 const keep=()=>link?web.putText(LINK,JSON.stringify(link)):web.removeText(LINK);
-export async function readPush(){try{link=JSON.parse(await web.getText(LINK))}catch{link=null}return pushOn()}
+export async function readPush(){asked=Boolean(await web.getText(ASKED).catch(()=>'?'));try{link=JSON.parse(await web.getText(LINK))}catch{link=null}return pushOn()}
 export const pushOn=()=>Boolean(PUSH_SERVER&&link&&!link.removing);
+// The app offers reminders by itself once, ever, and only where one tap is enough. Someone who turned them off isn't asked again.
+export const mayOfferPush=()=>Boolean(PUSH_SERVER)&&!asked&&!link&&['default','granted'].includes(pushPermission());
+export function pushOffered(){asked=true;web.putText(ASKED,'1').catch(error=>console.warn(error))}
 export const pushLate=()=>pushOn()&&failed;
 // 'home': only from the home screen on an iPhone. 'no': this browser can't. Otherwise the permission: default, granted, denied.
 export function pushPermission(){
@@ -38,7 +41,7 @@ export async function turnOnPush(list){
  if(permission!=='granted')return permission;
  const{endpoint}=await subscription(),id=link?.id??[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
  wanted=list;const before=link;link={id,endpoint,sent:''};
- try{await web.putText(LIST,JSON.stringify(stored()));await ask('/sync',{id,endpoint,times:times()});link.sent=signature();failed=false;await keep()}
+ try{await web.putText(LIST,JSON.stringify(stored()));await ask('/sync',{id,endpoint,times:times()});link.sent=signature();failed=false;await keep();pushOffered()}
  catch(error){link=before;throw error}
  return permission;
 }
