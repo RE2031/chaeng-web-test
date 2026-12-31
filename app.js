@@ -773,6 +773,15 @@ case'drive-wipe':title='드라이브 백업을 모두 지울까요?';html=driveW
 case'undo-restore':title='복원 전으로 되돌릴까요?';html=undoHtml();saveLabel='복원 전으로 되돌리기';break;
 case'confirm':title=d.title;html=`<p>${escape(d.text)}</p>`;saveLabel='삭제';break;
 }$('#sheet').innerHTML=`<span class="handle" aria-hidden="true"></span><div class="sheet-heading"><h2 id="sheet-title">${escape(title)}</h2><button class="icon-btn" data-action="close" aria-label="닫기">${icon('close')}</button></div>${sub?`<p class="sheet-subtitle">${sub}</p>`:''}<div class="sheet-body">${html}<p id="form-error" class="error" role="alert" hidden></p></div><footer class="sheet-footer">${btn(saveLabel,modal.kind==='plan-menu'||modal.kind==='settings'||modal.kind==='seasons'||modal.kind==='plan'&&d.step!==1&&takenSeason(d).length?'close':modal.kind==='plan'&&d.step===1?'plan-next':'save','primary full')}</footer>`;$('.sheet-body').scrollTop=old;placeTimeWheels();if(picker?.mode==='years')requestAnimationFrame(()=>{const container=$('[data-years]'),chosen=container?.querySelector('.active');if(chosen)container.scrollTop=Math.max(0,chosen.offsetTop-container.offsetTop-80)});}
+// Web app (owner, 2026-12-31): the screen moves to a calendar that opens, with its date above it. Where both don't fit, the
+// calendar comes first. A month with more weeks is followed too.
+function showCalendar(){
+ const calendar=$('#sheet[open] .calendar')??$('.welcome .calendar'),box=calendar?.closest('.sheet-body,.welcome');
+ if(NATIVE||!box)return;
+ const row=$$('[data-action="date-open"]').find(b=>b.getAttribute('aria-expanded')==='true'),view=box.getBoundingClientRect(),end=calendar.getBoundingClientRect().bottom+12,start=row.getBoundingClientRect().top-12;
+ const move=end-start<=box.clientHeight?(start<view.top||end>view.bottom?start-view.top:0):end-view.bottom;
+ if(Math.abs(move)>1)box.scrollBy({top:move,behavior:reduced()?'instant':'smooth'});
+}
 function refreshEditor(){if(modal)renderSheet();else renderWelcome()}
 function error(text){const el=$('#form-error');if(el){el.textContent=text;el.hidden=false;el.scrollIntoView({block:'nearest'})}else toast(text)}
 // The in-app legal documents: no text selection or copy there (see .policy-doc in style.css); fields elsewhere unaffected.
@@ -1114,12 +1123,12 @@ case'occasion':{
 }
 case'occasion-more':if(modal?.kind==='plan'){modal.data.occasionCount=(modal.data.occasionCount??6)+12;renderSheet()}break;
 case'type':modal.data.type=value;renderSheet();break;
-case'date-open':{const field=button.dataset.fieldName;if(picker?.field===field)picker=null;else{const s=context()[field]||localDay(),[year,month]=dateParts(s);picker={field,year,month,max:button.dataset.max,mode:'days'}}refreshEditor();break;}
-case'cal-prev':case'cal-next':{const month=new Date(picker.year,picker.month-1+(a==='cal-prev'?-1:1),1);picker.year=month.getFullYear();picker.month=month.getMonth()+1;refreshEditor();break;}
+case'date-open':{const field=button.dataset.fieldName;if(picker?.field===field)picker=null;else{const s=context()[field]||localDay(),[year,month]=dateParts(s);picker={field,year,month,max:button.dataset.max,mode:'days'}}refreshEditor();showCalendar();break;}
+case'cal-prev':case'cal-next':{const month=new Date(picker.year,picker.month-1+(a==='cal-prev'?-1:1),1);picker.year=month.getFullYear();picker.month=month.getMonth()+1;refreshEditor();showCalendar();break;}
 case'cal-years':picker.mode=picker.mode==='years'?'days':'years';refreshEditor();break;
 case'cal-months':picker.mode=picker.mode==='months'?'days':'months';refreshEditor();break;
 case'cal-year':picker.year=Number(value);if(picker.max&&picker.year===Number(picker.max.slice(0,4)))picker.month=Math.min(picker.month,Number(picker.max.slice(5,7)));picker.mode='months';refreshEditor();break;
-case'cal-month':picker.month=Number(value);picker.mode='days';refreshEditor();break;
+case'cal-month':picker.month=Number(value);picker.mode='days';refreshEditor();showCalendar();break;
 case'cal-day':context()[picker.field]=value;picker=null;refreshEditor();break;
 case'time-open':timeOpen=!timeOpen;renderSheet();if(timeOpen)$('#sheet .time-panel').scrollIntoView({block:'nearest'});break;
 case'time-step':timeWheels?.change(stepTime(modal.data.time,button.dataset.part,Number(button.dataset.step)));break;
