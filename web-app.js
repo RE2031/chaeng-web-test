@@ -2,7 +2,7 @@
 // native.js uses it when the app does not run inside Capacitor. The saved data is in web-store.js.
 
 // The web app's own number, apart from the Android one (package.json, build.gradle). Raise it with every published change.
-export const WEB_VERSION='0.4.2';
+export const WEB_VERSION='0.4.3';
 
 // The browser's back (the button, or a swipe from the edge on an iPhone) closes what is open, like Android's back button.
 // One extra history entry stands above the page: going back lands on the page itself, step() closes one thing, and the entry is put
@@ -29,6 +29,21 @@ export function iosPlace(){
  if(onHomeScreen())return'app';
  const ua=navigator.userAgent;
  return /Version\/[\d.]+.*Safari\//.test(ua)&&!/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|Whale|DuckDuckGo|KAKAO|NAVER|DaumApps|Instagram|FBAN|FBAV|Line\/|Threads|Barcelona/i.test(ua)?'safari':'other';
+}
+
+// ---------- Pictures that didn't come ----------
+// After a new version took over, the owner's iPhone showed the app without its pictures. One of the app's own that failed, or is still
+// not there after a few seconds, is asked for once more, past everything kept on the device (sw.js leaves an address with ? alone).
+export function watchPictures(){
+ const again=img=>{
+  if(img.tagName!=='IMG'||!img.src)return;
+  const url=new URL(img.src);
+  if(url.protocol==='blob:'||url.origin!==location.origin||url.search)return;
+  url.search='?again='+Date.now();img.src=url.href;
+ };
+ const look=()=>{for(const img of document.images)if(img.loading!=='lazy'&&!(img.complete&&img.naturalWidth))again(img)};
+ document.addEventListener('error',e=>again(e.target),true);
+ setTimeout(look,5000);watchReturn(()=>setTimeout(look,2000));
 }
 
 // ---------- Opening without a network, and new versions (sw.js) ----------

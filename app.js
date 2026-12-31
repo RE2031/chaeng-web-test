@@ -8,7 +8,7 @@ import{createDriveBackup,counts,hasRecords,errorCode}from'./drive-backup.js';
 import{applyBackup}from'./model.js';
 import{wheelHtml,mountWheels,stepTime,timeText,WHEELS}from'./time-wheel.js';
 import{PUSH_SERVER,readPush,pushOn,pushLate,pushPermission,mayOfferPush,pushOffered,turnOnPush,turnOffPush}from'./web-push.js';
-import{iosPlace,watchUpdate,findUpdate,useUpdate}from'./web-app.js';
+import{iosPlace,watchPictures,watchUpdate,findUpdate,useUpdate}from'./web-app.js';
 import{readBackupMark,saveBackupMark,shareCalendar}from'./native.js';
 import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,senderInfo,inquiryProblem,sendInquiry,readPosts,mailLink,mailText}from'./web-inquiry.js';
 import{comingPlans,comingOccasions,calendarEvents,icsText,shortHash}from'./calendar.js';
@@ -1496,4 +1496,5 @@ window.addEventListener('resize',()=>{if($('.pager')){$('.pager').scrollLeft=act
 document.fonts?.ready.then(alignHome);
 setInterval(()=>{const today=localDay();if(today!==lastDay){lastDay=today;render()}if(todayNote||modal?.kind==='today-note')void expireTodayNote()},60000);
 applyTheme();render();persist(false);refreshNotify();mergeWidgetChecks();void expireTodayNote();
+if(!NATIVE)watchPictures();
 if(!NATIVE)void watchUpdate(atStart=>{updateReady=true;if(atStart)void updateAtStart();if(!welcomeView&&!document.activeElement?.dataset?.inquiry)render()});
