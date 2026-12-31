@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke="#783c1c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 노트: a small smiling notebook with a pencil, in the brown line and coral/cream of the date pictures. -->
+  <rect x="18" y="11" width="56" height="72" rx="10" fill="#ee7f5e"/>
+  <path d="M31 13v68" stroke-width="3"/>
+  <path d="M12 27h11M12 47h11M12 67h11"/>
+  <rect x="38" y="22" width="27" height="19" rx="5" fill="#fce4c0" stroke-width="3"/>
+  <path d="M51.500 36.500c-4-2.600-6-4.400-6-6.600 0-1.800 1.300-3 2.900-3 1.300 0 2.500.7 3.100 1.900.6-1.200 1.800-1.900 3.100-1.900 1.600 0 2.900 1.200 2.900 3 0 2.200-2 4-6 6.600z" fill="#d95f45" stroke="none"/>
+  <path d="M44 55v3M58 55v3"/>
+  <path d="M48 63c1.700 2.200 4.300 2.200 6 0" stroke-width="3"/>
+  <path d="M80 44l7 5-19 30-9 4 1-10z" fill="#fce4c0" stroke-width="3.500"/>
+  <path d="M76 50.500l7 5" stroke-width="3"/>
+</svg>

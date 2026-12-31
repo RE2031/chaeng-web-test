@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 280 280">
+  <!-- 만나는 날: two small hearts looking at each other, in the brown line and coral/cream of the other date pictures. -->
+  <defs>
+    <path id="heart" d="M0 62C-38 36-62 12-62-18c0-22 16-37 34-37 13 0 23 7 28 18 5-11 15-18 28-18 18 0 34 15 34 37 0 30-24 54-62 80z"/>
+  </defs>
+  <g stroke="#783c1c" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <ellipse cx="140" cy="236" rx="104" ry="11" fill="#f0d8b4" stroke="none"/>
+    <g transform="translate(76 160) rotate(9)">
+      <use xlink:href="#heart" fill="#ee7f5e"/>
+      <path d="M-44-20c0-11 7-18 15-19" stroke="#fbc3a8" stroke-width="7"/>
+      <path d="M10-9v7M34-9v7" stroke-width="9"/>
+      <path d="M16 11c3 5 9 5 12 0" stroke-width="5"/>
+      <ellipse cx="-3" cy="8" rx="7" ry="5" fill="#d95f45" stroke="none"/>
+    </g>
+    <g transform="translate(204 160) rotate(-9)">
+      <use xlink:href="#heart" fill="#fce4c0"/>
+      <path d="M44-20c0-11-7-18-15-19" stroke="#fffaf0" stroke-width="7"/>
+      <path d="M-10-9v7M-34-9v7" stroke-width="9"/>
+      <path d="M-28 11c3 5 9 5 12 0" stroke-width="5"/>
+      <ellipse cx="3" cy="8" rx="7" ry="5" fill="#f09c78" stroke="none"/>
+    </g>
+    <path d="M140 50v24M108 60l9 18M172 60l-9 18" stroke="#ee7f5e" stroke-width="7"/>
+  </g>
+</svg>
