@@ -512,7 +512,7 @@ const newInquiry=()=>({id:uid(),kind:KINDS[0],text:'',email:'',website:'',open:t
 paths.bug='M8 9h8v6a4 4 0 0 1-8 0z M9 9a3 3 0 0 1 6 0 M4 13h4 M16 13h4 M5 19l3.5-2.5 M19 19l-3.5-2.5 M5 7l3.5 2.5 M19 7l-3.5 2.5 M12 11v7';
 paths.idea='M9 18h6 M10 21h4 M8.5 15a6 6 0 1 1 7 0c-.6.5-.8 1-.8 1.5H9.3c0-.5-.2-1-.8-1.5';
 paths.chat='M4 5h16v11H11l-5 4v-4H4z M8 9h8 M8 12h5';
-const KIND_INFO={'버그':['bug','안 되거나 이상한 점을 알려 주세요'],'기능 제안':['idea','있었으면 하는 기능을 들려주세요'],'기타':['chat','궁금한 점이나 하고 싶은 말을 남겨 주세요']};
+const KIND_INFO={'버그':['bug','안 되거나 이상한 점을 알려 주세요'],'기능 제안':['idea','있었으면 하는 기능을 들려주세요'],'기타':['chat','하고 싶은 말을 남겨 주세요']};
 // inquiryKind: the tile that is open; writing: its form shows in place of the list. posts: null until read, 'failed', or the list.
 let inquiryKind=null,writing=false,posts=null,postsAt=0;
 let inquiry=newInquiry(),inquiryStatus='',inquiryNote='';
