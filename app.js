@@ -9,7 +9,7 @@ import{applyBackup}from'./model.js';
 import{wheelHtml,mountWheels,stepTime,timeText,WHEELS}from'./time-wheel.js';
 import{iosPlace,watchUpdate,useUpdate}from'./web-app.js';
 import{readBackupMark,saveBackupMark,shareCalendar}from'./native.js';
-import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,senderInfo,inquiryProblem,sendInquiry,mailLink,mailText}from'./web-inquiry.js';
+import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,senderInfo,inquiryProblem,sendInquiry,readPosts,mailLink,mailText}from'./web-inquiry.js';
 import{comingPlans,comingOccasions,calendarEvents,icsText,shortHash}from'./calendar.js';
 // False in the web app. What only a phone app can do (reminders, the lock screen) is then not shown. The choices already in the
 // records stay as they are, so a backup keeps them for Android.
@@ -508,25 +508,56 @@ function render(){const positions=$$('.page').map(p=>p.scrollTop);if(welcomeView
 // ---------- 문의 (web app, web-inquiry.js) ----------
 // What is being written outlives a reload, until it is sent. status: '', 'sending', 'sent', 'failed'.
 const INQUIRY_DRAFT='chaeng-webapp-inquiry';
-const newInquiry=()=>({id:uid(),kind:KINDS[0],text:'',email:'',website:''});
+const newInquiry=()=>({id:uid(),kind:KINDS[0],text:'',email:'',website:'',open:true});
+paths.bug='M8 9h8v6a4 4 0 0 1-8 0z M9 9a3 3 0 0 1 6 0 M4 13h4 M16 13h4 M5 19l3.5-2.5 M19 19l-3.5-2.5 M5 7l3.5 2.5 M19 7l-3.5 2.5 M12 11v7';
+paths.idea='M9 18h6 M10 21h4 M8.5 15a6 6 0 1 1 7 0c-.6.5-.8 1-.8 1.5H9.3c0-.5-.2-1-.8-1.5';
+paths.chat='M4 5h16v11H11l-5 4v-4H4z M8 9h8 M8 12h5';
+const KIND_INFO={'버그':['bug','안 되거나 이상한 점을 알려 주세요'],'기능 제안':['idea','있었으면 하는 기능을 들려주세요'],'기타':['chat','궁금한 점이나 하고 싶은 말을 남겨 주세요']};
+// inquiryKind: the tile that is open; writing: its form shows in place of the list. posts: null until read, 'failed', or the list.
+let inquiryKind=null,writing=false,posts=null,postsAt=0;
 let inquiry=newInquiry(),inquiryStatus='',inquiryNote='';
-if(!NATIVE)try{const kept=JSON.parse(sessionStorage.getItem(INQUIRY_DRAFT));if(kept&&KINDS.includes(kept.kind)&&['id','text','email'].every(k=>typeof kept[k]==='string'))inquiry={...inquiry,id:kept.id,kind:kept.kind,text:kept.text,email:kept.email}}catch{}
+if(!NATIVE)try{const kept=JSON.parse(sessionStorage.getItem(INQUIRY_DRAFT));if(kept&&KINDS.includes(kept.kind)&&['id','text','email'].every(k=>typeof kept[k]==='string'))inquiry={...inquiry,open:kept.open!==false,id:kept.id,kind:kept.kind,text:kept.text,email:kept.email}}catch{}
 function keepInquiry(){try{if(inquiry.text||inquiry.email)sessionStorage.setItem(INQUIRY_DRAFT,JSON.stringify(inquiry));else sessionStorage.removeItem(INQUIRY_DRAFT)}catch{}}
 function inquiryPage(){
+ if(!inquiryKind)return heading('문의','',true)+`<div class="inquiry-tiles">${KINDS.map((kind,i)=>`<button type="button" class="inquiry-tile tile-${i}" data-action="inquiry-open" data-value="${kind}"><span class="tile-icon">${icon(KIND_INFO[kind][0])}</span><span class="tile-copy"><strong>${kind}</strong><small>${KIND_INFO[kind][1]}</small></span>${icon('right')}</button>`).join('')}</div>`;
+ const top=`<button type="button" class="back-link" data-action="inquiry-back">${icon('left')}${writing&&RECEIVER?`${inquiryKind} 목록`:'문의'}</button>`+heading(writing&&RECEIVER?`${inquiryKind} 쓰기`:inquiryKind,'',true);
+ if(!RECEIVER)return top+inquiryForm()+'<p class="small muted inquiry-soon">다른 사람들이 쓴 글 보기는 준비 중이에요.</p>';
+ if(writing)return top+inquiryForm();
+ return top+`<div class="inquiry"><p class="muted">${KIND_INFO[inquiryKind][1]}</p>${btn('글 쓰기','inquiry-write','primary full')}<h3 class="section-label">다른 사람들이 쓴 글</h3><div class="post-list" data-posts>${postsHtml()}</div></div>`;
+}
+function postsHtml(){
+ if(posts===null)return'<p class="muted" role="status">불러오는 중…</p>';
+ if(posts==='failed')return`<p class="muted" role="status">글을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>${btn('다시 불러오기','inquiry-reload','outline full')}`;
+ return posts.filter(p=>p.kind===inquiryKind).map(p=>`<article class="post"><p>${escape(p.text)}</p><small>${friendly(p.day)}</small></article>`).join('')||'<p class="muted">아직 공개된 글이 없어요. 첫 글을 남겨 주세요.</p>';
+}
+// Read when a tile is opened, at most every five minutes. Only the list is drawn again, never a form someone is writing in.
+async function loadPosts(again=false){
+ if(!RECEIVER||!again&&Array.isArray(posts)&&Date.now()-postsAt<5*60*1000)return;
+ const draw=()=>{const list=$('[data-posts]');if(list)list.innerHTML=postsHtml()};
+ if(!Array.isArray(posts)){posts=null;draw()}
+ try{posts=await readPosts();postsAt=Date.now()}catch(problem){console.warn(problem);if(!Array.isArray(posts))posts='failed'}
+ draw();
+}
+function showInquiry(kind,write=false){
+ inquiryKind=kind;writing=write;if(kind){inquiry.kind=kind;keepInquiry()}
+ if(inquiryStatus==='sent'){inquiry={...newInquiry(),kind:kind??KINDS[0]};inquiryStatus=''}
+ drawInquiry();const page=$$('.page')[4];if(page)page.scrollTop=0;
+}
+function inquiryForm(){
  const info=senderInfo(),sending=inquiryStatus==='sending',q=inquiry,byMail=!RECEIVER;
- if(inquiryStatus==='sent')return heading('문의','',true)+`<div class="inquiry"><div class="inquiry-result" role="status"><strong>문의를 보냈어요</strong><p>${q.email.trim()?`답장이 필요하면 ${escape(q.email.trim())}로 보낼게요.`:'이메일을 적지 않아 답장은 드리지 못해요. 의견은 잘 읽을게요.'}</p></div>${btn('다른 문의 쓰기','inquiry-new','outline full')}</div>`;
- return heading('문의','',true)+`<div class="inquiry"><p class="muted">불편한 점이나 있었으면 하는 기능을 알려 주세요.</p>
-  <div class="chips" role="group" aria-label="문의 종류">${KINDS.map(kind=>`<button type="button" class="chip${kind===q.kind?' active':''}" data-action="inquiry-kind" data-value="${kind}" aria-pressed="${kind===q.kind}"${sending?' disabled':''}>${kind}</button>`).join('')}</div>
+ if(inquiryStatus==='sent')return`<div class="inquiry"><div class="inquiry-result" role="status"><strong>글을 보냈어요</strong><p>${q.open?'운영자가 확인한 뒤 목록에 공개돼요.':'운영자만 볼 수 있어요.'} ${q.email.trim()?`답장이 필요하면 ${escape(q.email.trim())}로 보낼게요.`:''}</p></div>${btn('목록으로','inquiry-back','outline full')}</div>`;
+ return`<div class="inquiry">
   <label class="field"><span>내용</span><textarea data-inquiry="text" maxlength="${TEXT_LIMIT}" rows="6"${sending?' readonly':''}>${escape(q.text)}</textarea></label><span class="inquiry-count" data-inquiry-count>${q.text.length}/${TEXT_LIMIT}</span>
-  ${byMail?'':`<label class="field"><span>답장받을 이메일 (선택)</span><input data-inquiry="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="100" value="${escape(q.email)}"${sending?' readonly':''}></label>`}
+  ${byMail?'':`${toggle('다른 사람에게도 보이기',q.open,'open','inquiry-flag')}<p class="small muted">켜 두면 운영자가 확인한 뒤 내용과 날짜만 공개돼요. 이름, 연락처 같은 개인정보는 적지 말아 주세요.</p><label class="field"><span>답장받을 이메일 (선택, 공개되지 않아요)</span><input data-inquiry="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="100" value="${escape(q.email)}"${sending?' readonly':''}></label>`}
   <label class="inquiry-trap" aria-hidden="true">비워 두세요<input data-inquiry="website" tabindex="-1" autocomplete="off" value=""></label>
   <div class="inquiry-info"><strong>함께 보내는 정보</strong><p>챙겼어? ${escape(info.version)}<br>${escape(info.device)}</p><p>데이트 기록, 사진, 애칭, 노트는 보내지 않아요.</p></div>
   ${inquiryStatus==='failed'?`<div class="inquiry-result" role="alert"><strong>보내지 못했을 수 있어요</strong><p>${escape(inquiryNote)} 쓴 글은 그대로 있어요.</p>${btn('이메일로 보내기','inquiry-mail','outline full')}${btn('내용 복사하기','inquiry-copy','outline full')}</div>`:''}
   <p class="error" data-inquiry-error role="alert" hidden></p>
-  ${byMail?btn('이메일로 보내기','inquiry-mail','primary full')+btn('내용 복사하기','inquiry-copy','outline full'):btn(sending?'보내는 중…':inquiryStatus==='failed'?'다시 보내기':'문의 보내기','inquiry-send','primary full',sending?'disabled':'')}
-  <p class="small muted">${byMail?`메일 앱에서 확인한 뒤 보내요. 메일 앱이 열리지 않으면 내용을 복사해 쓰는 메일 앱에서 ${MAIL}으로 보내 주세요.`:'개인정보가 담긴 내용은 적지 않아도 돼요.'}</p>${textBtn('개인정보 처리방침','inquiry-privacy')}</div>`;
+  ${byMail?btn('이메일로 보내기','inquiry-mail','primary full')+btn('내용 복사하기','inquiry-copy','outline full'):btn(sending?'보내는 중…':inquiryStatus==='failed'?'다시 보내기':'보내기','inquiry-send','primary full',sending?'disabled':'')}
+  ${byMail?`<p class="small muted">메일 앱에서 확인한 뒤 보내요. 메일 앱이 열리지 않으면 내용을 복사해 쓰는 메일 앱에서 ${MAIL}으로 보내 주세요.</p>`:''}${textBtn('개인정보 처리방침','inquiry-privacy')}</div>`;
 }
 function drawInquiry(){if(!welcomeView)render()}
+if(!NATIVE)document.addEventListener('change',e=>{if(e.target.dataset.inquiryFlag){inquiry[e.target.dataset.inquiryFlag]=e.target.checked;keepInquiry()}});
 function inquiryBlocked(){const problem=inquiryProblem(inquiry),el=$('[data-inquiry-error]');if(problem&&el){el.textContent=problem;el.hidden=false;el.scrollIntoView({block:'nearest'})}return Boolean(problem)}
 async function submitInquiry(){
  if(inquiryStatus==='sending'||inquiryBlocked())return;
@@ -937,7 +968,8 @@ document.addEventListener('click',e=>{const button=e.target.closest('[data-actio
 case'view-photo':openViewer(id,Number(value)||0);break;
 case'viewer-close':closeViewer();break;
 case'viewer-move':moveViewer(Number(value));break;
-case'tab':if(Number(button.dataset.page)===1&&(selected!==null||showRemaining||openedFromHistory)){selected=null;showRemaining=false;openedFromHistory=false;render();}go(Number(button.dataset.page));break;
+case'tab':if(Number(button.dataset.page)===4&&active===4&&inquiryKind){showInquiry(null);break}
+ if(Number(button.dataset.page)===1&&(selected!==null||showRemaining||openedFromHistory)){selected=null;showRemaining=false;openedFromHistory=false;render();}go(Number(button.dataset.page));break;
 case'go-prep':selected=null;showRemaining=false;openedFromHistory=false;render();go(1);break;
 case'go-ann':go(2);break;
 case'history-day':
@@ -1111,11 +1143,13 @@ case'calendar':{
  if(key&&!saved)break;
  openCalendar(key?{key}:modal?.kind==='plan-menu'?{plan:selected}:{},modal&&{kind:modal.kind,data:modal.data});break;
 }
-case'inquiry-kind':inquiry.kind=value;keepInquiry();$$('[data-action="inquiry-kind"]').forEach(chip=>{const on=chip.dataset.value===value;chip.classList.toggle('active',on);chip.setAttribute('aria-pressed',String(on))});break;
+case'inquiry-open':showInquiry(value);void loadPosts();break;
+case'inquiry-write':showInquiry(inquiryKind,true);break;
+case'inquiry-back':showInquiry(writing?inquiryKind:null);break;
+case'inquiry-reload':void loadPosts(true);break;
 case'inquiry-send':void submitInquiry();break;
 case'inquiry-mail':mailInquiry();break;
 case'inquiry-copy':void copyInquiry();break;
-case'inquiry-new':inquiry=newInquiry();inquiryStatus='';drawInquiry();break;
 case'inquiry-privacy':openLegal('privacy');break;
 case'backup-guide':openSheet('settings');$('#sheet .backup-group').scrollIntoView();break;
 case'install-guide':openSheet('install');break;
@@ -1330,6 +1364,7 @@ onBackButton(()=>{
  if(modal){if(!askBeforeClosing())closeOrBack();return true}
  if(welcomeView)return false;
  if(active===1&&selected){selected=null;showRemaining=false;if(openedFromHistory)active=historyPage;openedFromHistory=false;render();resetPrepScroll();return true}
+ if(active===4&&inquiryKind){showInquiry(writing?inquiryKind:null);return true}
  if(active!==0){go(0);return true}
  return false;
 });

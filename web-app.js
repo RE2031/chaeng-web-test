@@ -2,7 +2,7 @@
 // native.js uses it when the app does not run inside Capacitor. The saved data is in web-store.js.
 
 // The web app's own number, apart from the Android one (package.json, build.gradle). Raise it with every published change.
-export const WEB_VERSION='0.1.1';
+export const WEB_VERSION='0.1.2';
 
 // The browser's back (the button, or a swipe from the edge on an iPhone) closes what is open, like Android's back button.
 // One extra history entry stands above the page: going back lands on the page itself, step() closes one thing, and the entry is put

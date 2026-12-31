@@ -29,6 +29,13 @@ export async function sendInquiry(inquiry){
  const answer=await response.json();
  if(answer?.ok!==true||answer.id!==inquiry.id)throw Object.assign(new Error('not taken'),{code:answer?.code});
 }
+// What others wrote, newest first: only what its writer let be shown and the operator then approved (apps-script/). Text from
+// strangers: whatever isn't exactly as expected is left out, and the tab draws it as plain text.
+export async function readPosts(){
+ const answer=await(await fetch(RECEIVER,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(WAIT_MS)})).json();
+ if(answer?.ok!==true||!Array.isArray(answer.posts))throw new Error('no list');
+ return answer.posts.filter(p=>p&&KINDS.includes(p.kind)&&typeof p.text==='string'&&p.text.trim()&&/^\d{4}-\d{2}-\d{2}$/.test(p.day)).slice(0,300).map(p=>({kind:p.kind,text:p.text.slice(0,TEXT_LIMIT),day:p.day}));
+}
 const mailBody=({text},info)=>`${text.trim()}\r\n\r\n---\r\n${info.version}\r\n${info.device}`;
 const mailSubject=({kind})=>`[챙겼어?] ${kind}`;
 export const mailLink=(inquiry,info)=>`mailto:${MAIL}?subject=${encodeURIComponent(mailSubject(inquiry))}&body=${encodeURIComponent(mailBody(inquiry,info))}`;
