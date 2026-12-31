@@ -9,15 +9,16 @@ import{applyBackup}from'./model.js';
 import{wheelHtml,mountWheels,stepTime,timeText,WHEELS}from'./time-wheel.js';
 import{PUSH_SERVER,readPush,pushOn,pushLate,pushPermission,mayOfferPush,pushOffered,turnOnPush,turnOffPush}from'./web-push.js';
 import{readTick,tickOn,setTick,startTicks,tick,stopTicks}from'./web-tick.js';
-import{iosPlace,watchPictures,watchUpdate,findUpdate,useUpdate}from'./web-app.js';
+import{ITEMS_ON,readItems,mayAskItems,itemsOn,setItems,countItems}from'./web-items.js';
+import{iosPlace,noZoom,watchPictures,watchUpdate,findUpdate,useUpdate}from'./web-app.js';
 import{readBackupMark,saveBackupMark,shareCalendar}from'./native.js';
-import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,senderInfo,inquiryProblem,sendInquiry,readPosts,mailLink,mailText}from'./web-inquiry.js';
+import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,inquiryProblem,sendInquiry,readPosts,mailLink,mailText}from'./web-inquiry.js';
 import{comingPlans,comingOccasions,calendarEvents,icsText,shortHash}from'./calendar.js';
 // False in the web app. What only a phone app can do (reminders, the lock screen) is then not shown. The choices already in the
 // records stay as they are, so a backup keeps them for Android.
 const NATIVE=isNativeApp();
 // Reminders: always in the phone app; in the web app once its server is set up (web-push.js) and they are turned on here.
-if(!NATIVE){await readPush();await readTick()}
+if(!NATIVE){await readPush();await readTick();await readItems()}
 const reminding=()=>NATIVE||pushOn();
 // Where the web app runs on an iPhone: 'app' (home screen), 'safari', 'other' (a browser inside another app); null elsewhere.
 const IOS=NATIVE?null:iosPlace(),IN_BROWSER=IOS==='safari'||IOS==='other';
@@ -533,6 +534,7 @@ function render(){const positions=$$('.page').map(p=>p.scrollTop);if(welcomeView
 // ---------- 문의 (web app, web-inquiry.js) ----------
 // What is being written outlives a reload, until it is sent. status: '', 'sending', 'sent', 'failed'.
 const INQUIRY_DRAFT='chaeng-webapp-inquiry';
+// open: the operator decides what is shown (the owner's wish, 2027-01-01). The server still asks for it: older ones may say no.
 const newInquiry=()=>({id:uid(),kind:KINDS[0],text:'',email:'',website:'',open:true});
 paths.bug='M8 9h8v6a4 4 0 0 1-8 0z M9 9a3 3 0 0 1 6 0 M4 13h4 M16 13h4 M5 19l3.5-2.5 M19 19l-3.5-2.5 M5 7l3.5 2.5 M19 7l-3.5 2.5 M12 11v7';
 paths.idea='M9 18h6 M10 21h4 M8.5 15a6 6 0 1 1 7 0c-.6.5-.8 1-.8 1.5H9.3c0-.5-.2-1-.8-1.5';
@@ -541,7 +543,7 @@ const KIND_INFO={'버그':['bug','안 되거나 이상한 점을 알려 주세�
 // inquiryKind: the tile that is open; writing: its form shows in place of the list. posts: null until read, 'failed', or the list.
 let inquiryKind=null,writing=false,posts=null,postsAt=0;
 let inquiry=newInquiry(),inquiryStatus='',inquiryNote='';
-if(!NATIVE)try{const kept=JSON.parse(sessionStorage.getItem(INQUIRY_DRAFT));if(kept&&KINDS.includes(kept.kind)&&['id','text','email'].every(k=>typeof kept[k]==='string'))inquiry={...inquiry,open:kept.open!==false,id:kept.id,kind:kept.kind,text:kept.text,email:kept.email}}catch{}
+if(!NATIVE)try{const kept=JSON.parse(sessionStorage.getItem(INQUIRY_DRAFT));if(kept&&KINDS.includes(kept.kind)&&['id','text','email'].every(k=>typeof kept[k]==='string'))inquiry={...inquiry,id:kept.id,kind:kept.kind,text:kept.text,email:kept.email}}catch{}
 function keepInquiry(){try{if(inquiry.text||inquiry.email)sessionStorage.setItem(INQUIRY_DRAFT,JSON.stringify(inquiry));else sessionStorage.removeItem(INQUIRY_DRAFT)}catch{}}
 function inquiryPage(){
  if(!inquiryKind)return heading('문의','',true)+`<div class="inquiry-tiles">${KINDS.map((kind,i)=>`<button type="button" class="inquiry-tile tile-${i}" data-action="inquiry-open" data-value="${kind}"><span class="tile-icon">${icon(KIND_INFO[kind][0])}</span><span class="tile-copy"><strong>${kind}</strong><small>${KIND_INFO[kind][1]}</small></span>${icon('right')}</button>`).join('')}</div>`;
@@ -569,26 +571,24 @@ function showInquiry(kind,write=false){
  drawInquiry();const page=$$('.page')[4];if(page)page.scrollTop=0;
 }
 function inquiryForm(){
- const info=senderInfo(),sending=inquiryStatus==='sending',q=inquiry,byMail=!RECEIVER;
- if(inquiryStatus==='sent')return`<div class="inquiry"><div class="inquiry-result" role="status"><strong>글을 보냈어요</strong><p>${q.open?'운영자가 확인한 뒤 목록에 공개돼요.':'운영자만 볼 수 있어요.'} ${q.email.trim()?`답장이 필요하면 ${escape(q.email.trim())}로 보낼게요.`:''}</p></div>${btn('목록으로','inquiry-back','outline full')}</div>`;
+ const sending=inquiryStatus==='sending',q=inquiry,byMail=!RECEIVER;
+ if(inquiryStatus==='sent')return`<div class="inquiry"><div class="inquiry-result" role="status"><strong>글을 보냈어요</strong><p>운영자가 확인한 뒤 목록에 보일 수 있어요. ${q.email.trim()?`답장이 필요하면 ${escape(q.email.trim())}로 보낼게요.`:''}</p></div>${btn('목록으로','inquiry-back','outline full')}</div>`;
  return`<div class="inquiry">
   <label class="field"><span>내용</span><textarea data-inquiry="text" maxlength="${TEXT_LIMIT}" rows="6"${sending?' readonly':''}>${escape(q.text)}</textarea></label><span class="inquiry-count" data-inquiry-count>${q.text.length}/${TEXT_LIMIT}</span>
-  ${byMail?'':`${toggle('다른 사람에게도 보이기',q.open,'open','inquiry-flag')}<p class="small muted">켜 두면 운영자가 확인한 뒤 내용과 날짜만 공개돼요. 이름, 연락처 같은 개인정보는 적지 말아 주세요.</p><label class="field"><span>답장받을 이메일 (선택, 공개되지 않아요)</span><input data-inquiry="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="100" value="${escape(q.email)}"${sending?' readonly':''}></label>`}
+  ${byMail?'':`<label class="field"><span>답장받을 이메일 (선택, 공개되지 않아요)</span><input data-inquiry="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="100" value="${escape(q.email)}"${sending?' readonly':''}></label>`}
   <label class="inquiry-trap" aria-hidden="true">비워 두세요<input data-inquiry="website" tabindex="-1" autocomplete="off" value=""></label>
-  <div class="inquiry-info"><strong>함께 보내는 정보</strong><p>챙겼어? ${escape(info.version)}<br>${escape(info.device)}</p><p>데이트 기록, 사진, 애칭, 노트는 보내지 않아요.</p></div>
   ${inquiryStatus==='failed'?`<div class="inquiry-result" role="alert"><strong>보내지 못했을 수 있어요</strong><p>${escape(inquiryNote)} 쓴 글은 그대로 있어요.</p>${btn('이메일로 보내기','inquiry-mail','outline full')}${btn('내용 복사하기','inquiry-copy','outline full')}</div>`:''}
   <p class="error" data-inquiry-error role="alert" hidden></p>
   ${byMail?btn('이메일로 보내기','inquiry-mail','primary full')+btn('내용 복사하기','inquiry-copy','outline full'):btn(sending?'보내는 중…':inquiryStatus==='failed'?'다시 보내기':'보내기','inquiry-send','primary full',sending?'disabled':'')}
   ${byMail?`<p class="small muted">메일 앱에서 확인한 뒤 보내요. 메일 앱이 열리지 않으면 내용을 복사해 쓰는 메일 앱에서 ${MAIL}으로 보내 주세요.</p>`:''}${textBtn('개인정보 처리방침','inquiry-privacy')}</div>`;
 }
 function drawInquiry(){if(!welcomeView)render()}
-if(!NATIVE)document.addEventListener('change',e=>{if(e.target.dataset.inquiryFlag){inquiry[e.target.dataset.inquiryFlag]=e.target.checked;keepInquiry()}});
 function inquiryBlocked(){const problem=inquiryProblem(inquiry),el=$('[data-inquiry-error]');if(problem&&el){el.textContent=problem;el.hidden=false;el.scrollIntoView({block:'nearest'})}return Boolean(problem)}
 async function submitInquiry(){
  if(inquiryStatus==='sending'||inquiryBlocked())return;
  inquiryStatus='sending';drawInquiry();
  try{
-  await sendInquiry({...inquiry,text:inquiry.text.trim(),email:inquiry.email.trim(),...senderInfo()});
+  await sendInquiry({...inquiry,text:inquiry.text.trim(),email:inquiry.email.trim()});
   inquiryStatus='sent';try{sessionStorage.removeItem(INQUIRY_DRAFT)}catch{}
  }catch(problem){
   console.warn(problem);inquiryStatus='failed';
@@ -596,8 +596,8 @@ async function submitInquiry(){
  }
  drawInquiry();
 }
-function mailInquiry(){if(!inquiryBlocked())location.href=mailLink(inquiry,senderInfo())}
-async function copyInquiry(){if(inquiryBlocked())return;try{await navigator.clipboard.writeText(mailText(inquiry,senderInfo()));toast('문의 내용과 받는 주소를 복사했어요.')}catch{toast('복사하지 못했어요. 내용을 길게 눌러 복사해 주세요.')}}
+function mailInquiry(){if(!inquiryBlocked())location.href=mailLink(inquiry)}
+async function copyInquiry(){if(inquiryBlocked())return;try{await navigator.clipboard.writeText(mailText(inquiry));toast('문의 내용과 받는 주소를 복사했어요.')}catch{toast('복사하지 못했어요. 내용을 길게 눌러 복사해 주세요.')}}
 // A tab always opens at the top: the page being left goes back up while it is out of view (owner, 2026-12-21).
 function setActivePage(page){if(page!==active){const pages=$$('.page'),pager=$('.pager');if(pager)resetHidden(pager);else if(pages[active])pages[active].scrollTop=0;}active=page;}
 function syncNav(page=active){$$('.nav-item').forEach((n,i)=>{const on=String(i===page);if(n.getAttribute('aria-selected')!==on)n.setAttribute('aria-selected',on)})}
@@ -803,6 +803,7 @@ case'drive-restore':title='드라이브에서 복원';html=driveRestoreHtml(d);s
 case'drive-off':title='구글 계정 연결 해제';html=driveOffHtml();saveLabel=driveBusy?'처리하는 중…':'연결만 해제하기';break;
 case'drive-wipe':title='드라이브 백업을 모두 지울까요?';html=driveWipeHtml();saveLabel=driveBusy?'지우는 중…':'백업 지우고 연결 해제하기';break;
 case'undo-restore':title='복원 전으로 되돌릴까요?';html=undoHtml();saveLabel='복원 전으로 되돌리기';break;
+case'items-ask':title='어떤 준비물을 챙기는지 알려 주시겠어요?';html=`<p>넣거나 뺀 준비물의 이름을 모아 더 좋은 기본 목록을 만드는 데 써요.</p><p class="small muted">데이트 종류, 준비물 이름, 넣었는지 뺐는지만 보내요. 누가 보냈는지는 저장하지 않고, 데이트 날짜, 메모, 사진, 애칭은 보내지 않아요. 준비물 이름에 사람 이름은 적지 말아 주세요. 설정에서 언제든 끌 수 있어요.</p>${btn('괜찮아요','close','text-btn full')}`;saveLabel='알려 주기';break;
 case'push-ask':title='잊지 않게 알려 드릴까요?';html=`<p>${d.ann?'기념일 아침에':'데이트 전날 저녁과 2시간 전에'} 휴대폰으로 알려 드려요.</p>${btn('나중에','close','text-btn full',pushBusy?'disabled':'')}`;saveLabel=pushBusy?'켜는 중…':'알림 받기';break;
 case'confirm':title=d.title;html=`<p>${escape(d.text)}</p>`;saveLabel='삭제';break;
 }$('#sheet').innerHTML=`<span class="handle" aria-hidden="true"></span><div class="sheet-heading"><h2 id="sheet-title">${escape(title)}</h2><button class="icon-btn" data-action="close" aria-label="닫기">${icon('close')}</button></div>${sub?`<p class="sheet-subtitle">${sub}</p>`:''}<div class="sheet-body">${html}<p id="form-error" class="error" role="alert" hidden></p></div><footer class="sheet-footer">${btn(saveLabel,modal.kind==='plan-menu'||modal.kind==='settings'||modal.kind==='seasons'||modal.kind==='plan'&&d.step!==1&&takenSeason(d).length?'close':modal.kind==='plan'&&d.step===1?'plan-next':'save','primary full')}</footer>`;$('.sheet-body').scrollTop=old;placeTimeWheels();if(picker?.mode==='years')requestAnimationFrame(()=>{const container=$('[data-years]'),chosen=container?.querySelector('.active');if(chosen)container.scrollTop=Math.max(0,chosen.offsetTop-container.offsetTop-80)});}
@@ -898,9 +899,9 @@ case'memory': {
 }
 case'profile':Object.assign(state.settings,{me:d.me.trim(),partner:d.partner.trim(),start:d.start,homePhoto:isPhoto(d.homePhoto)?d.homePhoto:null});break;
 case'plan':{if(!d.date||!d.time)return error('날짜와 시간을 골라주세요.');if(takenSeason(d).length){renderSheet();return;}const id=d.id||uid();if(d.id){const p=state.plans.find(p=>p.id===id);const{title,occasion}=planName(d,p);Object.assign(p,{title,dateTime:d.date+'T'+d.time,evening:d.evening,twoHours:d.twoHours});if(occasion)p.occasion=occasion;else delete p.occasion}else if(d.copyId){const source=state.plans.find(p=>p.id===d.copyId);const{title,occasion}=planName(d);state.plans.push({...copyPlan(source,id,d.date,d.time),title,evening:d.evening,twoHours:d.twoHours,...(occasion&&{occasion})});added={plan:id}}else{return saveNewDate(d,id);}selected=id;showRemaining=false;active=1;break;}
-case'item':{if(!d.title.trim())return error('준비물 이름을 입력해 주세요.');const p=current();if(d.id)Object.assign(p.items.find(i=>i.id===d.id),{title:d.title.trim(),note:d.note.trim(),important:d.important});else p.items.push({...d,id:uid(),title:d.title.trim(),checked:false});break;}
+case'item':{if(!d.title.trim())return error('준비물 이름을 입력해 주세요.');const p=current(),was=p.items.find(i=>i.id===d.id)?.title;if(was!==d.title.trim())itemsChanged(p.type,[d.title],was?[was]:[]);if(d.id)Object.assign(p.items.find(i=>i.id===d.id),{title:d.title.trim(),note:d.note.trim(),important:d.important});else p.items.push({...d,id:uid(),title:d.title.trim(),checked:false});break;}
 case'save-list':state.templates[d.type]=d.titles;break;
-case'template':{const lines=d.lines.split('\n').map(s=>s.trim()).filter(Boolean);if(!lines.length)return error('준비물을 한 가지 이상 적어 주세요.');state.templates[d.type]=lines;break;}
+case'template':{const lines=d.lines.split('\n').map(s=>s.trim()).filter(Boolean);if(!lines.length)return error('준비물을 한 가지 이상 적어 주세요.');const before=defaultList(state,d.type);itemsChanged(d.type,lines.filter(t=>!before.includes(t)),before.filter(t=>!lines.includes(t)));state.templates[d.type]=lines;break;}
 case'ann':{if(!d.title.trim())return error('기념일 이름을 입력해 주세요.');const entry={...d,id:d.id||uid(),title:d.title.trim()};if(d.id)Object.assign(state.anniversaries.find(a=>a.id===d.id),entry);else{state.anniversaries.push(entry);added={ann:entry.id}}break;}
 case'calendar':void sendCalendar(d);return;
 case'drive-connect':void connectDrive();return;
@@ -910,6 +911,7 @@ case'drive-off':void leaveDrive(false);return;
 case'drive-wipe':void leaveDrive(true);return;
 case'undo-restore':void undoRestore();return;
 case'push-ask':void acceptPush(modal);return;
+case'items-ask':void setItems(true);closeSheet();toast('고마워요. 설정에서 언제든 끌 수 있어요.');return;
 case'auto':state.preferences[d.key]={note:d.note.trim(),notify:d.notify};break;
 case'import':{if(modal.loading)return;let incoming=d.state;modal.loading=true;try{incoming=await moveInlinePhotos(d.state,storePhoto)}catch{modal.loading=false;return error('사진을 옮기지 못했어요. 휴대폰 저장 공간을 확인해 주세요.')}const saved=await commitRecords(restoreBackup(state,incoming));if(modal)modal.loading=false;if(!saved)return error('저장 공간이 부족해 불러오지 못했어요. 지금 기록은 그대로 있어요.');if(!NATIVE)backedUp();closeSheet();render();toast('백업을 불러왔어요.');return;}
 case'confirm':
@@ -935,7 +937,7 @@ case'confirm':
  }
  if(d.target==='ann')state.anniversaries=state.anniversaries.filter(a=>a.id!==d.id);
  break;
-}persist();closeSheet();render();toast('저장했어요.');if(added)offerPush(added);}
+}const list=modal.kind==='item'||modal.kind==='template';persist();closeSheet();render();toast('저장했어요.');if(added)offerPush(added);if(list)offerItems();}
 document.addEventListener('input',e=>{const input=e.target;if(input.dataset.inquiry){inquiry[input.dataset.inquiry]=input.value;const count=$('[data-inquiry-count]');if(count)count.textContent=`${inquiry.text.length}/${TEXT_LIMIT}`;keepInquiry();return}if(input.dataset.field){context()[input.dataset.field]=input.value;}});
 async function resizePhoto(file){
  const bitmap=await createImageBitmap(file);
@@ -1132,6 +1134,7 @@ case'add-picnic-option': {
  const plan = current();
  const titles = missingPicnicItems(plan, id);
  if (!titles.length) break;
+ itemsChanged(plan.type,titles);
  plan.items.push(...titles.map(title => ({ id: uid(), title, checked: false, important: false, note: '' })));
  persist();
  render();
@@ -1142,7 +1145,7 @@ case'add-picnic-option': {
 case'save-list':{const p=current(),titles=listTitles(p);if(!titles.length)break;if(JSON.stringify(titles)===JSON.stringify(defaultList(state,p.type))){toast('이미 이 목록으로 시작해요.');break}openSheet('save-list',{type:p.type,titles});break;}
 case'new-item':openSheet('item',{title:'',note:'',important:false});break;
 case'edit-item':openSheet('item',current().items.find(i=>i.id===id));break;
-case'delete-item':if(modal?.kind!=='item')break;current().items=current().items.filter(i=>i.id!==modal.data.id);persist();closeSheet();render();break;
+case'delete-item':{if(modal?.kind!=='item')break;const p=current(),gone=p.items.find(i=>i.id===modal.data.id);if(gone)itemsChanged(p.type,[],[gone.title]);p.items=p.items.filter(i=>i.id!==modal.data.id);persist();closeSheet();render();offerItems();break;}
 case'template':openSheet('template',{type:'피크닉',lines:defaultList(state,'피크닉').join('\n')});break;
 case'template-type':if(modal?.kind!=='template'||modal.loading||modal.data.type===value)break;modal.data.type=value;modal.data.lines=defaultList(state,value).join('\n');modal.first=sheetContents();renderSheet();break;
 case'template-reset':if(modal?.kind!=='template'||modal.loading)break;modal.data.lines=(templates[modal.data.type]??packTemplates[modal.data.type]??seasonPacks[modal.data.type]?.items??[]).join('\n');renderSheet();break;
@@ -1249,6 +1252,10 @@ function pushHtml(){
 }
 function drawPush(){if(modal?.kind==='settings'||modal?.kind==='push-ask')renderSheet()}
 // After the first new date or anniversary is saved: asked once, never again.
+// Asked once, after a list was first changed; closing it in any way is a no. Only what changes after a yes is counted.
+function offerItems(){if(NATIVE||modal||!mayAskItems())return;void setItems(false);openSheet('items-ask')}
+function itemsChanged(type,added,removed){if(!NATIVE)countItems(type,added,removed)}
+if(!NATIVE)$('#sheet').addEventListener('change',e=>{if('shareItems'in e.target.dataset)void setItems(e.target.checked)});
 function offerPush({plan,ann}){
  if(NATIVE||modal||!mayOfferPush()||plan&&!reminders(state).some(r=>r.planId===plan))return;
  pushOffered();openSheet('push-ask',{ann:ann??null});
@@ -1278,6 +1285,7 @@ function settingsHtml(){const s=state.settings;return `${pushHtml()}${!NATIVE?''
  ${IN_BROWSER?`<section class="settings-group"><h3>홈 화면</h3><p class="small muted">지금은 ${PLACE}에서 쓰고 있어요. 한동안 열지 않으면 기록이 지워질 수 있으니 홈 화면에 추가해 주세요.</p>${textBtn('홈 화면에 추가하고 기록 옮기기','install-guide')}</section>`:''}
  ${NATIVE?'':`<section class="settings-group"><h3>캘린더</h3><p class="small muted">데이트와 기념일을 휴대폰 캘린더에 넣으면 잊지 않게 알려 줘요.</p>${comingPlans(state).length+comingOccasions(state).length?textBtn('다가오는 일정 모두 추가하기','calendar'):'<p class="small muted">아직 다가오는 일정이 없어요.</p>'}</section>`}
  ${NATIVE?'':`<section class="settings-group"><h3>소리</h3>${toggle('시간 고를 때 틱틱 소리',tickOn(),'1','tick')}<p class="small muted">휴대폰이 무음이면 들리지 않아요.</p></section>`}
+ ${NATIVE||!ITEMS_ON?'':`<section class="settings-group"><h3>기본 목록 만들기 돕기</h3>${toggle('넣고 뺀 준비물 알려 주기',itemsOn(),'1','share-items')}<p class="small muted">데이트 종류와 준비물 이름만 보내고, 누가 보냈는지는 저장하지 않아요.</p></section>`}
  ${backupHtml()}
  <section class="settings-group"><h3>정보</h3>${NATIVE?'':updateReady?btn('새 버전으로 열기','use-update','primary full'):textBtn(checkingUpdate?'확인하는 중…':'새 버전 확인하기','check-update',checkingUpdate?'disabled':'')}${textBtn('개인정보 처리방침','privacy')}${textBtn('서비스 이용약관','terms')}${SUPPORT_EMAIL?textBtn('문의하기','contact'):''}<p class="small muted">챙겼어? ${escape(version)}</p></section>`}
 // ---------- 백업 (settings) ----------
@@ -1480,4 +1488,5 @@ document.fonts?.ready.then(alignHome);
 setInterval(()=>{const today=localDay();if(today!==lastDay){lastDay=today;render()}if(todayNote||modal?.kind==='today-note')void expireTodayNote()},60000);
 applyTheme();render();persist(false);refreshNotify();mergeWidgetChecks();void expireTodayNote();
 if(!NATIVE)watchPictures();
+if(!NATIVE)noZoom();
 if(!NATIVE)void watchUpdate(atStart=>{updateReady=true;if(atStart)void updateAtStart();if(!welcomeView&&!document.activeElement?.dataset?.inquiry)render()});

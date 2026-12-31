@@ -2,7 +2,7 @@
 // native.js uses it when the app does not run inside Capacitor. The saved data is in web-store.js.
 
 // The web app's own number, apart from the Android one (package.json, build.gradle). Raise it with every published change.
-export const WEB_VERSION='0.6.0';
+export const WEB_VERSION='0.6.1';
 
 // The browser's back (the button, or a swipe from the edge on an iPhone) closes what is open, like Android's back button.
 // One extra history entry stands above the page: going back lands on the page itself, step() closes one thing, and the entry is put
@@ -12,6 +12,15 @@ export function watchBack(step){
  const guard=()=>{if(!guarded())history.pushState({chaengGuard:true},'')};
  document.addEventListener('click',guard,true);
  addEventListener('popstate',()=>{if(guarded())return;if(step())guard();else history.back()});
+}
+
+// Two fingers don't enlarge the app, as in a phone's own apps. iPhones overlook user-scalable=no in Safari, so both the style and
+// their own gesture event are used; the phone's own zoom (설정 > 손쉬운 사용) still works.
+export function noZoom(){
+ document.documentElement.style.touchAction='pan-x pan-y';
+ // iPhones enlarge the page by themselves for small text fields, and there would be no way back: this stops that.
+ document.querySelector('meta[name=viewport]').content+=',maximum-scale=1,user-scalable=no';
+ for(const name of ['gesturestart','gesturechange'])document.addEventListener(name,e=>e.preventDefault(),{passive:false});
 }
 
 export function watchReturn(callback){document.addEventListener('visibilitychange',()=>{if(!document.hidden)callback()})}
