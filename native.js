@@ -3,6 +3,7 @@
 // inside the Capacitor app it talks to the native plugins.
 import * as web from './web-store.js';
 import { WEB_VERSION, watchBack, watchReturn } from './web-app.js';
+import { syncPush, watchPushTap } from './web-push.js';
 export const isNativeApp = () => !!window.Capacitor?.isNativePlatform?.();
 export const platform = () => window.Capacitor?.getPlatform?.() ?? 'web';
 
@@ -226,8 +227,8 @@ function toDate(local) {
 // never shows the permission prompt; saving a change may ask. Coming back matters because someone may have
 // turned notifications on in the phone's settings meanwhile, and nothing was scheduled while they were off.
 let timer, applied = '', asking = true;
-export function syncReminders(list, { ask = true } = {}) {
- if (!isNativeApp()) return;
+export function syncReminders(list, { ask = true, done } = {}) {
+ if (!isNativeApp()) return syncPush(list, done);
  clearTimeout(timer);
  asking = ask;
  timer = setTimeout(() => applyReminders(list, asking), 400);
@@ -297,7 +298,7 @@ export async function enableNotifications() {
  return 'settings';
 }
 export async function onReminderTap(callback) {
- if (!isNativeApp()) return;
+ if (!isNativeApp()) return watchPushTap(callback);
  const { p } = await plugin('LocalNotifications');
  await p.addListener('localNotificationActionPerformed', event => callback(event?.notification?.extra?.planId ?? null));
 }

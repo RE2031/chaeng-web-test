@@ -7,6 +7,7 @@ import{driveAvailable,driveNative,readDriveLink,saveDriveLink,readUndo,saveUndo,
 import{createDriveBackup,counts,hasRecords,errorCode}from'./drive-backup.js';
 import{applyBackup}from'./model.js';
 import{wheelHtml,mountWheels,stepTime,timeText,WHEELS}from'./time-wheel.js';
+import{PUSH_SERVER,readPush,pushOn,pushLate,pushPermission,turnOnPush,turnOffPush}from'./web-push.js';
 import{iosPlace,watchUpdate,useUpdate}from'./web-app.js';
 import{readBackupMark,saveBackupMark,shareCalendar}from'./native.js';
 import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,senderInfo,inquiryProblem,sendInquiry,readPosts,mailLink,mailText}from'./web-inquiry.js';
@@ -14,6 +15,9 @@ import{comingPlans,comingOccasions,calendarEvents,icsText,shortHash}from'./calen
 // False in the web app. What only a phone app can do (reminders, the lock screen) is then not shown. The choices already in the
 // records stay as they are, so a backup keeps them for Android.
 const NATIVE=isNativeApp();
+// Reminders: always in the phone app; in the web app once its server is set up (web-push.js) and they are turned on here.
+if(!NATIVE)await readPush();
+const reminding=()=>NATIVE||pushOn();
 // Where the web app runs on an iPhone: 'app' (home screen), 'safari', 'other' (a browser inside another app); null elsewhere.
 const IOS=NATIVE?null:iosPlace(),IN_BROWSER=IOS==='safari'||IOS==='other';
 // Shown in Settings only when it is set.
@@ -85,7 +89,7 @@ function backupDue(){
  return Date.now()-at>=30*DAY_MS&&recordsPrint()!==backupMark.print?`백업한 지 ${Math.floor((Date.now()-at)/DAY_MS)}일 됐어요`:'';
 }
 function backupLine(){const due=backupDue();return due?`<button type="button" class="home-row backup-line" data-action="backup-guide"><span class="summary-icon">${icon('luggage')}</span><span><small>${due}</small><strong>백업 파일로 보관하기</strong></span><span class="home-row-end">›</span></button>`:''}
-function persist(ask=true){if(!NATIVE&&!backupMark&&worthBackup())setBackupMark({since:Date.now()});saveState(JSON.stringify(state)).then(saved=>{if(!saved)toast('기록을 저장하지 못했어요. 휴대폰 저장 공간을 확인해 주세요.');else syncWidget()});syncReminders(reminders(state),{ask});syncLockNotice()}
+function persist(ask=true){if(!NATIVE&&!backupMark&&worthBackup())setBackupMark({since:Date.now()});saveState(JSON.stringify(state)).then(saved=>{if(!saved)toast('기록을 저장하지 못했어요. 휴대폰 저장 공간을 확인해 주세요.');else syncWidget()});syncReminders(reminders(state),{ask,done:drawPush});syncLockNotice()}
 // The records from before the last restore, kept for a week so it can be undone. Photos they use stay as long. When they can't be
 // read, no photo is deleted this time.
 const UNDO_MS=7*24*60*60*1000;
@@ -488,7 +492,7 @@ function annHero(s,today){
 }
 function annCard(a,today,first){
  const kind=a.key.startsWith('custom')?(a.title.includes('생일')?'cake':'heart'):'celebration';
- return `<button type="button" class="ann-card${first?' next':''}" data-action="edit-ann" data-key="${a.key}"><span class="ann-dday">${a.date===today?'오늘':'D-'+(dayNumber(a.date)-dayNumber(today))}</span><span class="ann-body"><strong>${icon(kind,'ann-type')}<span>${escape(a.title)}</span></strong><span class="ann-date">${friendly(a.date)}</span><span class="ann-meta">${NATIVE?`<span>${icon('bell')}${a.notify?(state.settings.weekBefore&&dayNumber(a.date)-dayNumber(today)>=7?'알림 켜짐 · 일주일 전과 당일':'알림 켜짐 · 당일 오전 9시'):'알림 꺼짐'}</span>`:''}${a.note?`<span class="ann-note">${icon('note')}<span>${escape(a.note)}</span></span>`:''}</span></span>${icon('edit','ann-edit')}</button>`;
+ return `<button type="button" class="ann-card${first?' next':''}" data-action="edit-ann" data-key="${a.key}"><span class="ann-dday">${a.date===today?'오늘':'D-'+(dayNumber(a.date)-dayNumber(today))}</span><span class="ann-body"><strong>${icon(kind,'ann-type')}<span>${escape(a.title)}</span></strong><span class="ann-date">${friendly(a.date)}</span><span class="ann-meta">${reminding()?`<span>${icon('bell')}${a.notify?(state.settings.weekBefore&&dayNumber(a.date)-dayNumber(today)>=7?'알림 켜짐 · 일주일 전과 당일':'알림 켜짐 · 당일 오전 9시'):'알림 꺼짐'}</span>`:''}${a.note?`<span class="ann-note">${icon('note')}<span>${escape(a.note)}</span></span>`:''}</span></span>${icon('edit','ann-edit')}</button>`;
 }
 function ann(){const s=state.settings,today=localDay(),upcoming=occasions(state,today),past=state.anniversaries.filter(a=>!a.annual&&a.date<today);return heading('기념일','',true)+`<div class="stack">`+annHero(s,today)+`<button type="button" class="btn primary full ann-add" data-action="new-ann">${icon('plus')}생일·기념일 추가</button>`+(!upcoming.length?panel('<p>다가오는 기념일이 없어요.</p><p>생일이나 함께 기억하고 싶은 날을 추가해 보세요.</p>'):`<h3 class="section-label">다가오는 기념일 <span>${upcoming.length}</span></h3><div class="ann-list">${upcoming.map((a,i)=>annCard(a,today,i===0)).join('')}</div>`)+(past.length?'<h3 class="section-label">지난 기념일</h3>'+past.sort((a,b)=>b.date.localeCompare(a.date)).map(a=>textBtn(a.title+' · '+friendly(a.date)+' · 수정','edit-ann',`data-key="custom${a.id}"`)).join(''):'')+'</div>'}
 // Home's photo card starts on the same line as the first card of the other tabs, measured on the phone itself after each
@@ -644,7 +648,7 @@ function occasionChoice(d){
 function takenSeason(d){return d.id?[]:seasonPlans(state,d.type,d.date)}
 function takenSeasonHtml(d,plans){
  return `<p class="info">${Number(d.date.slice(0,4))}년 ${escape(d.type)} 데이트가 이미 ${plans.length>1?plans.length+'개 ':''}있어요. 새로 만들지 않고, 있는 데이트의 시간과 준비물을 고칠 수 있어요.</p>`+
-  plans.map(p=>`<button type="button" class="choice" data-action="open-season-plan" data-id="${escape(p.id)}"><span class="choice-symbol">${icon('calendar')}</span><span class="choice-text"><small>${escape(p.title)} · ${friendly(p.dateTime.slice(0,10))}</small><strong>${timeText(p.dateTime.slice(11,16))} · 준비물 보기</strong></span>${icon('right')}</button>${textBtn(NATIVE?'시간·알림 수정':'시간 수정','edit-season-plan',`data-id="${escape(p.id)}"`)}`).join('');
+  plans.map(p=>`<button type="button" class="choice" data-action="open-season-plan" data-id="${escape(p.id)}"><span class="choice-symbol">${icon('calendar')}</span><span class="choice-text"><small>${escape(p.title)} · ${friendly(p.dateTime.slice(0,10))}</small><strong>${timeText(p.dateTime.slice(11,16))} · 준비물 보기</strong></span>${icon('right')}</button>${textBtn(reminding()?'시간·알림 수정':'시간 수정','edit-season-plan',`data-id="${escape(p.id)}"`)}`).join('');
 }
 // The name a date is saved with: its 기념일 when one is chosen; taking that away gives the plain type back.
 function planName(d,before){
@@ -735,11 +739,11 @@ case'memory': {
   (savedMemory(d.id)?textBtn('삭제하기','delete-memory'):'');
  break;
 }
-case'plan-menu':title='데이트 관리';html=(!NATIVE&&comingPlans(state).some(p=>p.id===selected)?textBtn('캘린더에 추가하기','calendar'):'')+textBtn(NATIVE?'일정·알림 수정':'일정 수정','edit-plan')+textBtn('이 목록으로 새 데이트 만들기','copy-plan')+textBtn('이 데이트 삭제하기','delete-plan');saveLabel='닫기';break;
+case'plan-menu':title='데이트 관리';html=(!NATIVE&&comingPlans(state).some(p=>p.id===selected)?textBtn('캘린더에 추가하기','calendar'):'')+textBtn(reminding()?'일정·알림 수정':'일정 수정','edit-plan')+textBtn('이 목록으로 새 데이트 만들기','copy-plan')+textBtn('이 데이트 삭제하기','delete-plan');saveLabel='닫기';break;
 case'profile':title='우리의 기록';sub='애칭과 처음 만난 날을 담아두세요.';html=profileFields();break;
 case'plan': {
  if(d.step===1){title='어떤 데이트를 준비할까요?';html=typeChoices(d.type);saveLabel='다음';break;}
- title=d.id?NATIVE?'일정과 알림':'일정':'언제 만날까요?';
+ title=d.id?reminding()?'일정과 알림':'일정':'언제 만날까요?';
  saveLabel=d.id?'저장하기':'데이트 만들기';
  // No name field (2026-12-20 owner decision): a new date is named after its type; an older date keeps its name.
  const options=toggle('전날 저녁 7시 알림',d.evening,'evening','draft')+
@@ -749,7 +753,7 @@ case'plan': {
  const season=isSeasonType(d.type);if(season&&!d.id)d.date=seasonDate(d.type,localDay());
  const taken=takenSeason(d);if(taken.length){title='이미 준비한 데이트가 있어요';html=type+takenSeasonHtml(d,taken);saveLabel='닫기';break;}
  html=type+occasionChoice(d)+(season?`<div class="choice fixed"><span class="choice-symbol">${icon('calendar')}</span><span class="choice-text"><small>${escape(d.type)}에 만나요</small><strong>${friendly(d.date)}</strong></span></div>`:dateChoice('우리 언제 만날까요?','date'))+timeChoice(d.time)+
-  (!NATIVE?'':`<details class="plan-options" ${modal.optionsOpen?'open':''}><summary>추가 설정 <span>알림</span></summary><div>${options}</div></details>`);
+  (!reminding()?'':`<details class="plan-options" ${modal.optionsOpen?'open':''}><summary>추가 설정 <span>알림</span></summary><div>${options}</div></details>`);
  break;
 }
 case'item':title='준비물 '+(d.id?'수정':'추가');html=field('준비물 이름','title',d.title,{max:100})+field('메모','note',d.note,{multiline:true,max:1000})+toggle('중요한 준비물',d.important,'important','draft')+(d.id?textBtn('이 준비물 삭제','delete-item'):'');break;
@@ -1135,7 +1139,7 @@ case'time-step':timeWheels?.change(stepTime(modal.data.time,button.dataset.part,
 case'time-pick':timeWheels?.change(WHEELS[button.dataset.part].set(modal.data.time,Number(button.dataset.index)));break;
 case'new-ann':openSheet('ann',{title:'',date:localDay(),annual:true,note:'',notify:false});break;
 case'edit-ann':{const key=button.dataset.key;if(key.startsWith('custom'))openSheet('ann',state.anniversaries.find(a=>'custom'+a.id===key));else openSheet('auto',occasions(state,localDay()).find(a=>a.key===key));break;}
-case'delete-ann':openSheet('confirm',{title:'기념일을 삭제할까요?',text:NATIVE?'메모와 예약 알림도 삭제돼요.':'적어 둔 메모도 삭제돼요.',target:'ann',id:modal.data.id});break;
+case'delete-ann':openSheet('confirm',{title:'기념일을 삭제할까요?',text:reminding()?'메모와 예약 알림도 삭제돼요.':'적어 둔 메모도 삭제돼요.',target:'ann',id:modal.data.id});break;
 case'private-note':void openNote();break;
 case'today-note':{
  if(modal?.kind!=='private-note'||modal.loading)break;
@@ -1178,6 +1182,8 @@ case'drive-restore':if(!driveBusy)openRestore();break;
 case'drive-pick':void pickSnapshot(id);break;
 case'drive-again':openRestore();break;
 case'drive-mode':modal.data.mode=value;renderSheet();break;
+case'push-on':void switchPush(true);break;
+case'push-off':void switchPush(false);break;
 case'enable-notifications':enableNotifications().then(result=>{if(result==='granted'){syncReminders(reminders(state));toast('알림을 켰어요.')}refreshNotify()}).catch(error=>console.warn(error));break;
 case'contact':if(SUPPORT_EMAIL)openUrl(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('챙겼어? 문의')}`);break;
 case'close':if(!askBeforeClosing())closeOrBack();break;
@@ -1195,8 +1201,31 @@ $('#viewer').addEventListener('click',e=>{if(e.target===$('#viewer'))closeViewer
 // they close with 닫기/저장 or the back button. Sheets that only show something still close on such a tap.
 const WRITING_SHEETS=new Set(['ann','item','memory','plan','profile','template','note-unlock','private-note','today-note']);
 $('#sheet').addEventListener('click',e=>{if(e.target===$('#sheet')&&!WRITING_SHEETS.has(modal?.kind)){const r=e.target.getBoundingClientRect();if(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)closeSheet()}});
-const annReminder=d=>NATIVE?toggle(state.settings.weekBefore?'알림 (일주일 전 저녁 7시 · 당일 오전 9시)':'당일 오전 9시 알림',d.notify,'notify','draft'):'';
-function settingsHtml(){const s=state.settings;return `${!NATIVE?'':`<section class="settings-group"><h3>알림</h3>${notifyPermission&&notifyPermission!=='granted'?`<div class="notify-off">${icon('bell')}<p><strong>알림이 꺼져 있어요</strong><span>기념일과 약속 알림을 받으려면 알림을 켜 주세요.</span></p><button type="button" class="btn primary" data-action="enable-notifications">알림 켜기</button></div>`:''}${toggle('알림에 일정 이름 보이기',!s.privateNotifications,'privateNotifications','setting',true)}<p class="small muted">끄면 일정 이름 없이 “곧 약속 시간이에요”처럼만 알려요.</p>${toggle('기념일 일주일 전에도 알림',s.weekBefore,'weekBefore','setting')}<p class="small muted">알림을 켠 기념일마다 일주일 전 저녁 7시에 한 번 더 알려요. 선물이나 예약을 챙길 시간이에요.</p>${LOCK_NOTICE?`${toggle('잠금화면에 함께한 날 띄우기',Boolean(s.lockNotice),'lockNotice','setting')}<p class="small muted">${s.start?'잠금화면과 알림창에 ‘함께한 지 N일’과 두 사람 애칭이 늘 떠 있어요. 소리는 나지 않고, 날마다 저절로 바뀌어요.':'만난 날을 넣으면 잠금화면에 ‘함께한 지 N일’을 띄울 수 있어요.'}</p>`:''}</section>`}
+const annReminder=d=>reminding()?toggle(state.settings.weekBefore?'알림 (일주일 전 저녁 7시 · 당일 오전 9시)':'당일 오전 9시 알림',d.notify,'notify','draft'):'';
+// ---------- Reminders in the web app (settings) ----------
+let pushBusy=false;
+function pushHtml(){
+ if(NATIVE||!PUSH_SERVER)return'';
+ const s=state.settings,may=pushPermission(),group=html=>`<section class="settings-group"><h3>알림</h3>${html}</section>`,text=t=>`<p class="small muted">${t}</p>`;
+ if(may==='home')return group(text('알림은 홈 화면에 추가한 챙겼어?에서 켤 수 있어요.'));
+ if(may==='no')return group(text('이 브라우저에서는 알림을 받을 수 없어요. 아이폰은 iOS 16.4 이상이어야 해요. 캘린더에 추가하면 캘린더가 알려 줘요.'));
+ if(may==='denied')return group(text('이 휴대폰에서 챙겼어? 알림이 꺼져 있어요. 휴대폰 설정 → 알림 → 챙겼어?에서 허용한 뒤 다시 열어 주세요.'));
+ if(!pushOn()||may!=='granted')return group(text('데이트 전날과 2시간 전, 기념일에 알려 드려요. 알릴 시각과 이 휴대폰으로 알림을 보낼 주소만 알림 서버에 저장하고, 일정 이름과 기록은 보내지 않아요.')+btn(pushBusy?'켜는 중…':'알림 켜기','push-on','primary full',pushBusy?'disabled':''));
+ return group((pushLate()?`<p class="small backup-state due">바뀐 일정을 알림 서버에 아직 전하지 못했어요. 인터넷에 연결되면 다시 전해요.</p>`:text('알림이 켜져 있어요. 새로 넣은 기념일은 기념일 창에서 알림을 켜 주세요.'))+toggle('알림에 일정 이름 보이기',!s.privateNotifications,'privateNotifications','setting',true)+toggle('기념일 일주일 전에도 알림',s.weekBefore,'weekBefore','setting')+text('휴대폰이 꺼져 있거나 인터넷이 안 되면 알림이 늦거나 오지 않을 수 있어요.')+textBtn(pushBusy?'끄는 중…':'알림 끄기','push-off',pushBusy?'disabled':''));
+}
+function drawPush(){if(modal?.kind==='settings')renderSheet()}
+async function switchPush(on){
+ if(pushBusy)return;
+ pushBusy=true;
+ try{
+  // Nothing may be waited for before this: the phone asks for permission only straight from a tap.
+  const work=on?turnOnPush(reminders(state)):turnOffPush();drawPush();
+  const result=await work;
+  toast(!on?'알림을 껐어요.':result==='granted'?'알림을 켰어요.':'알림을 허용하지 않아 켜지 않았어요.');
+ }catch(problem){console.warn(problem);toast(on?'알림을 켜지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.':'알림을 끄지 못했어요. 다시 해 주세요.')}
+ pushBusy=false;if(!welcomeView)render();drawPush();
+}
+function settingsHtml(){const s=state.settings;return `${pushHtml()}${!NATIVE?'':`<section class="settings-group"><h3>알림</h3>${notifyPermission&&notifyPermission!=='granted'?`<div class="notify-off">${icon('bell')}<p><strong>알림이 꺼져 있어요</strong><span>기념일과 약속 알림을 받으려면 알림을 켜 주세요.</span></p><button type="button" class="btn primary" data-action="enable-notifications">알림 켜기</button></div>`:''}${toggle('알림에 일정 이름 보이기',!s.privateNotifications,'privateNotifications','setting',true)}<p class="small muted">끄면 일정 이름 없이 “곧 약속 시간이에요”처럼만 알려요.</p>${toggle('기념일 일주일 전에도 알림',s.weekBefore,'weekBefore','setting')}<p class="small muted">알림을 켠 기념일마다 일주일 전 저녁 7시에 한 번 더 알려요. 선물이나 예약을 챙길 시간이에요.</p>${LOCK_NOTICE?`${toggle('잠금화면에 함께한 날 띄우기',Boolean(s.lockNotice),'lockNotice','setting')}<p class="small muted">${s.start?'잠금화면과 알림창에 ‘함께한 지 N일’과 두 사람 애칭이 늘 떠 있어요. 소리는 나지 않고, 날마다 저절로 바뀌어요.':'만난 날을 넣으면 잠금화면에 ‘함께한 지 N일’을 띄울 수 있어요.'}</p>`:''}</section>`}
  ${IN_BROWSER?`<section class="settings-group"><h3>홈 화면</h3><p class="small muted">지금은 ${PLACE}에서 쓰고 있어요. 한동안 열지 않으면 기록이 지워질 수 있으니 홈 화면에 추가해 주세요.</p>${textBtn('홈 화면에 추가하고 기록 옮기기','install-guide')}</section>`:''}
  ${NATIVE?'':`<section class="settings-group"><h3>캘린더</h3><p class="small muted">데이트와 기념일을 휴대폰 캘린더에 넣으면 잊지 않게 알려 줘요.</p>${comingPlans(state).length+comingOccasions(state).length?textBtn('다가오는 일정 모두 추가하기','calendar'):'<p class="small muted">아직 다가오는 일정이 없어요.</p>'}</section>`}
  ${backupHtml()}
@@ -1379,7 +1408,7 @@ onBackButton(()=>{
 });
 onReminderTap(planId=>{
  if(!planId||!state.plans.some(p=>p.id===planId))return;
- if(modal)closeSheet();
+ if(modal){if(askBeforeClosing())return;closeSheet()}
  welcomeView=false;selected=planId;showRemaining=false;openedFromHistory=false;active=1;render();resetPrepScroll();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&modal?.kind==='note-unlock'&&e.target.dataset?.field==='password'){e.preventDefault();void saveSheet()}});
