@@ -8,6 +8,7 @@ import{createDriveBackup,counts,hasRecords,errorCode}from'./drive-backup.js';
 import{applyBackup}from'./model.js';
 import{wheelHtml,mountWheels,stepTime,timeText,WHEELS}from'./time-wheel.js';
 import{PUSH_SERVER,readPush,pushOn,pushLate,pushPermission,mayOfferPush,pushOffered,turnOnPush,turnOffPush}from'./web-push.js';
+import{readTick,tickOn,setTick,startTicks,tick,stopTicks}from'./web-tick.js';
 import{iosPlace,watchPictures,watchUpdate,findUpdate,useUpdate}from'./web-app.js';
 import{readBackupMark,saveBackupMark,shareCalendar}from'./native.js';
 import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,senderInfo,inquiryProblem,sendInquiry,readPosts,mailLink,mailText}from'./web-inquiry.js';
@@ -16,7 +17,7 @@ import{comingPlans,comingOccasions,calendarEvents,icsText,shortHash}from'./calen
 // records stay as they are, so a backup keeps them for Android.
 const NATIVE=isNativeApp();
 // Reminders: always in the phone app; in the web app once its server is set up (web-push.js) and they are turned on here.
-if(!NATIVE)await readPush();
+if(!NATIVE){await readPush();await readTick()}
 const reminding=()=>NATIVE||pushOn();
 // Where the web app runs on an iPhone: 'app' (home screen), 'safari', 'other' (a browser inside another app); null elsewhere.
 const IOS=NATIVE?null:iosPlace(),IN_BROWSER=IOS==='safari'||IOS==='other';
@@ -678,7 +679,13 @@ function planName(d,before){
 function timeChoice(time){return `<button type="button" class="choice" data-action="time-open" aria-expanded="${timeOpen}"><span class="choice-symbol">${icon('clock')}</span><span class="choice-text"><small>몇 시에 만날까요?</small><strong data-time-text>${timeText(time)}</strong></span>${icon(timeOpen?'up':'down')}</button>${timeOpen?`<div class="time-panel"><p class="small muted">위아래로 밀거나 눌러서 골라요</p><div class="time-adjust">${wheelHtml('hour',time,icon)}<span class="time-colon" aria-hidden="true">:</span>${wheelHtml('minute',time,icon)}</div></div>`:''}`}
 // The wheels change the time without drawing the sheet again, so a turning wheel is never replaced.
 let timeWheels=null;
-function placeTimeWheels(){const panel=$('#sheet .time-panel');timeWheels=panel?mountWheels(panel,{get:()=>modal?.data.time??'12:00',set:time=>{if(!modal)return;modal.data.time=time;$('#sheet [data-time-text]').textContent=timeText(time)}}):null}
+function placeTimeWheels(){const panel=$('#sheet .time-panel');timeWheels=panel?mountWheels(panel,{get:()=>modal?.data.time??'12:00',set:time=>{if(!modal)return;if(!NATIVE)tick();modal.data.time=time;$('#sheet [data-time-text]').textContent=timeText(time)}}):null;if(!NATIVE&&!panel)stopTicks()}
+if(!NATIVE){
+ // A finger on a wheel also wakes a sound the phone has put to sleep.
+ $('#sheet').addEventListener('touchend',e=>{if(e.target.closest?.('.time-panel'))startTicks()},{passive:true});
+ $('#sheet').addEventListener('close',stopTicks);
+ $('#sheet').addEventListener('change',e=>{if(!('tick'in e.target.dataset))return;const on=e.target.checked;setTick(on).catch(error=>{console.warn(error);toast('바꾼 설정을 저장하지 못했어요.')});if(on){startTicks();setTimeout(tick,120)}});
+}
 function homePhotoField(d){const photo=isPhoto(d.homePhoto)?d.homePhoto:null;return `<div class="home-photo-field">${photo?`<img src="${photoUrl(photo)}" alt="홈 사진">`:`<span class="home-photo-none">${icon('album')}</span>`}<div class="home-photo-copy"><strong>홈 사진</strong><small>${NATIVE?'홈과 잠금화면에':'홈에'} 보여요</small></div><div class="home-photo-actions"><button type="button" class="photo-pill primary" data-action="pick-home-photo">${icon('album')}${photo?'사진 바꾸기':'사진 고르기'}</button>${photo?'<button type="button" class="photo-pill" data-action="remove-home-photo">빼기</button>':''}</div></div>`}
 function profileFields(){const d=context();return homePhotoField(d)+field('나는 이렇게 불러주세요','me',d.me,{max:30})+field('연인은 이렇게 불러요','partner',d.partner,{max:30})+dateChoice('사귀기 시작한 날','start',localDay())}
 // The first screen keeps its photo right away, as the empty home card does, and shows it.
@@ -1160,7 +1167,7 @@ case'cal-months':picker.mode=picker.mode==='months'?'days':'months';refreshEdito
 case'cal-year':picker.year=Number(value);if(picker.max&&picker.year===Number(picker.max.slice(0,4)))picker.month=Math.min(picker.month,Number(picker.max.slice(5,7)));picker.mode='months';refreshEditor();break;
 case'cal-month':picker.month=Number(value);picker.mode='days';refreshEditor();showCalendar();break;
 case'cal-day':context()[picker.field]=value;picker=null;refreshEditor();break;
-case'time-open':timeOpen=!timeOpen;if(!NATIVE)picker=null;renderSheet();if(timeOpen){if(NATIVE)$('#sheet .time-panel').scrollIntoView({block:'nearest'});else showOpened('.time-panel','time-open')}break;
+case'time-open':timeOpen=!timeOpen;if(!NATIVE)picker=null;renderSheet();if(timeOpen){if(NATIVE)$('#sheet .time-panel').scrollIntoView({block:'nearest'});else{startTicks();showOpened('.time-panel','time-open')}}break;
 case'time-step':timeWheels?.change(stepTime(modal.data.time,button.dataset.part,Number(button.dataset.step)));break;
 case'time-pick':timeWheels?.change(WHEELS[button.dataset.part].set(modal.data.time,Number(button.dataset.index)));break;
 case'new-ann':openSheet('ann',{title:'',date:localDay(),annual:true,note:'',notify:!NATIVE&&pushOn()});break;
@@ -1270,6 +1277,7 @@ async function switchPush(on){
 function settingsHtml(){const s=state.settings;return `${pushHtml()}${!NATIVE?'':`<section class="settings-group"><h3>알림</h3>${notifyPermission&&notifyPermission!=='granted'?`<div class="notify-off">${icon('bell')}<p><strong>알림이 꺼져 있어요</strong><span>기념일과 약속 알림을 받으려면 알림을 켜 주세요.</span></p><button type="button" class="btn primary" data-action="enable-notifications">알림 켜기</button></div>`:''}${toggle('알림에 일정 이름 보이기',!s.privateNotifications,'privateNotifications','setting',true)}<p class="small muted">끄면 일정 이름 없이 “곧 약속 시간이에요”처럼만 알려요.</p>${toggle('기념일 일주일 전에도 알림',s.weekBefore,'weekBefore','setting')}<p class="small muted">알림을 켠 기념일마다 일주일 전 저녁 7시에 한 번 더 알려요. 선물이나 예약을 챙길 시간이에요.</p>${LOCK_NOTICE?`${toggle('잠금화면에 함께한 날 띄우기',Boolean(s.lockNotice),'lockNotice','setting')}<p class="small muted">${s.start?'잠금화면과 알림창에 ‘함께한 지 N일’과 두 사람 애칭이 늘 떠 있어요. 소리는 나지 않고, 날마다 저절로 바뀌어요.':'만난 날을 넣으면 잠금화면에 ‘함께한 지 N일’을 띄울 수 있어요.'}</p>`:''}</section>`}
  ${IN_BROWSER?`<section class="settings-group"><h3>홈 화면</h3><p class="small muted">지금은 ${PLACE}에서 쓰고 있어요. 한동안 열지 않으면 기록이 지워질 수 있으니 홈 화면에 추가해 주세요.</p>${textBtn('홈 화면에 추가하고 기록 옮기기','install-guide')}</section>`:''}
  ${NATIVE?'':`<section class="settings-group"><h3>캘린더</h3><p class="small muted">데이트와 기념일을 휴대폰 캘린더에 넣으면 잊지 않게 알려 줘요.</p>${comingPlans(state).length+comingOccasions(state).length?textBtn('다가오는 일정 모두 추가하기','calendar'):'<p class="small muted">아직 다가오는 일정이 없어요.</p>'}</section>`}
+ ${NATIVE?'':`<section class="settings-group"><h3>소리</h3>${toggle('시간 고를 때 틱틱 소리',tickOn(),'1','tick')}<p class="small muted">휴대폰이 무음이면 들리지 않아요.</p></section>`}
  ${backupHtml()}
  <section class="settings-group"><h3>정보</h3>${NATIVE?'':updateReady?btn('새 버전으로 열기','use-update','primary full'):textBtn(checkingUpdate?'확인하는 중…':'새 버전 확인하기','check-update',checkingUpdate?'disabled':'')}${textBtn('개인정보 처리방침','privacy')}${textBtn('서비스 이용약관','terms')}${SUPPORT_EMAIL?textBtn('문의하기','contact'):''}<p class="small muted">챙겼어? ${escape(version)}</p></section>`}
 // ---------- 백업 (settings) ----------
