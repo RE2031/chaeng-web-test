@@ -2,9 +2,9 @@
 // only what this file puts together, which the tab shows before anything is sent.
 import{WEB_VERSION}from'./web-app.js';
 
-// The address of the Apps Script web app (apps-script/). Empty until the owner has deployed it and the policy covers it: the tab then
-// writes an e-mail instead. It is public, so nothing secret belongs here.
-export const RECEIVER='';
+// The address of the inquiry server (inquiry-server/). With none, the tab writes an e-mail instead. It is public, so nothing secret
+// belongs here.
+export const RECEIVER='https://chaeng-inquiry.chaenggyeosseo.workers.dev/';
 export const MAIL='ashgurgit@gmail.com';
 export const KINDS=['버그','기능 제안','기타'];
 export const TEXT_LIMIT=1000;
@@ -29,7 +29,7 @@ export async function sendInquiry(inquiry){
  const answer=await response.json();
  if(answer?.ok!==true||answer.id!==inquiry.id)throw Object.assign(new Error('not taken'),{code:answer?.code});
 }
-// What others wrote, newest first: only what its writer let be shown and the operator then approved (apps-script/). Text from
+// What others wrote, newest first: only what its writer let be shown and the operator then approved (inquiry-server/). Text from
 // strangers: whatever isn't exactly as expected is left out, and the tab draws it as plain text.
 export async function readPosts(){
  const answer=await(await fetch(RECEIVER,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(WAIT_MS)})).json();
