@@ -8,7 +8,7 @@ import{createDriveBackup,counts,hasRecords,errorCode}from'./drive-backup.js';
 import{applyBackup}from'./model.js';
 import{wheelHtml,mountWheels,stepTime,timeText,WHEELS}from'./time-wheel.js';
 import{PUSH_SERVER,readPush,pushOn,pushLate,pushPermission,mayOfferPush,pushOffered,turnOnPush,turnOffPush}from'./web-push.js';
-import{iosPlace,watchUpdate,useUpdate}from'./web-app.js';
+import{iosPlace,watchUpdate,findUpdate,useUpdate}from'./web-app.js';
 import{readBackupMark,saveBackupMark,shareCalendar}from'./native.js';
 import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,senderInfo,inquiryProblem,sendInquiry,readPosts,mailLink,mailText}from'./web-inquiry.js';
 import{comingPlans,comingOccasions,calendarEvents,icsText,shortHash}from'./calendar.js';
@@ -230,6 +230,25 @@ function coupleNames(me,partner){
 }
 // A newer web version is already on the device (sw.js). It never loads by itself: something may be half written.
 function updateNote(){return `<div class="notify-off">${icon('celebration')}<p><strong>새 버전이 준비됐어요</strong><span>지금 기록을 저장하고 새로 열어요.</span></p>${btn('새로 열기','use-update','primary')}</div>`}
+// Waiting since last time: used right as the app opens, when nothing can be half written yet. Tried once a visit, so a phone where it
+// doesn't work isn't sent round in circles; the note on Home is there then.
+let touched=NATIVE;
+if(!NATIVE)for(const type of['pointerdown','keydown'])addEventListener(type,()=>{touched=true},{capture:true,once:true});
+async function updateAtStart(){
+ const TRIED='chaeng-webapp-update-tried';
+ try{if(touched||modal||selected||sessionStorage.getItem(TRIED))return;sessionStorage.setItem(TRIED,'1')}catch{return}
+ await savesSettled();
+ if(!touched&&!modal&&!selected)useUpdate();
+}
+let checkingUpdate=false;
+async function checkUpdate(){
+ if(checkingUpdate)return;
+ checkingUpdate=true;drawSettings();
+ const found=await findUpdate();
+ checkingUpdate=false;if(found==='ready')updateReady=true;drawSettings();
+ toast(found==='ready'?'새 버전이 준비됐어요.':found==='latest'?'지금이 가장 새 버전이에요.':'새 버전을 확인하지 못했어요. 잠시 뒤 다시 해 주세요.');
+}
+function drawSettings(){if(modal?.kind==='settings')renderSheet()}
 async function openUpdate(button){
  button.disabled=true;
  await savesSettled();
@@ -480,6 +499,7 @@ function prep(){
     <button type="button" class="icon-btn" data-action="edit-item" data-id="${i.id}" aria-label="${escape(i.title)} 수정">${icon('edit')}</button>
    </div>`).join('')}
    ${btn('준비물 추가','new-item','outline full')}
+   ${!NATIVE&&p.items.length?`<div class="template-link">${textBtn('이 준비물 목록 저장하기','save-list')}<p class="small muted">다음 ‘${escape(p.type)}’부터 이 목록으로 시작해요.</p></div>`:''}
   </div>`;
 }
 const webNotice=!NATIVE?'':'<p class="info">알림은 이 휴대폰에 예약돼요. 처음 켤 때 알림 권한을 허용해 주세요.</p>';
@@ -655,7 +675,15 @@ function planName(d,before){
  const occasion=d.type===ANNIVERSARY_TYPE?cleanOccasion(d.occasion):null;
  return{title:occasion?occasion.name:before?.occasion?d.type:d.title.trim()||d.type,occasion};
 }
-function timeChoice(time){return `<button type="button" class="choice" data-action="time-open" aria-expanded="${timeOpen}"><span class="choice-symbol">${icon('clock')}</span><span class="choice-text"><small>몇 시에 만날까요?</small><strong data-time-text>${timeText(time)}</strong></span>${icon(timeOpen?'up':'down')}</button>${timeOpen?`<div class="time-panel"><p class="small muted">위아래로 밀거나 눌러서 골라요</p><div class="time-adjust">${wheelHtml('hour',time,icon)}<span class="time-colon" aria-hidden="true">:</span>${wheelHtml('minute',time,icon)}</div></div>`:''}`}
+// On an iPhone the phone's own time wheel, which ticks under the finger: a web app can't make the phone tick by itself (owner, 2026-12-31).
+// The real field lies unseen over the button, so a tap opens it.
+function timeChoice(time){if(IOS)return `<label class="choice phone-time"><span class="choice-symbol">${icon('clock')}</span><span class="choice-text"><small>몇 시에 만날까요?</small><strong data-time-text>${timeText(time)}</strong></span>${icon('down')}<input type="time" data-phone-time required value="${escape(time)}" aria-label="몇 시에 만날까요?"></label>`;return `<button type="button" class="choice" data-action="time-open" aria-expanded="${timeOpen}"><span class="choice-symbol">${icon('clock')}</span><span class="choice-text"><small>몇 시에 만날까요?</small><strong data-time-text>${timeText(time)}</strong></span>${icon(timeOpen?'up':'down')}</button>${timeOpen?`<div class="time-panel"><p class="small muted">위아래로 밀거나 눌러서 골라요</p><div class="time-adjust">${wheelHtml('hour',time,icon)}<span class="time-colon" aria-hidden="true">:</span>${wheelHtml('minute',time,icon)}</div></div>`:''}`}
+if(IOS)document.addEventListener('input',e=>{
+ const field=e.target;if(!field.matches?.('[data-phone-time]')||!modal)return;
+ // The phone's picker can also empty the field: the time from before stays.
+ if(!/^\d{2}:\d{2}$/.test(field.value)){field.value=modal.data.time;return}
+ modal.data.time=field.value;$('#sheet [data-time-text]').textContent=timeText(field.value);
+});
 // The wheels change the time without drawing the sheet again, so a turning wheel is never replaced.
 let timeWheels=null;
 function placeTimeWheels(){const panel=$('#sheet .time-panel');timeWheels=panel?mountWheels(panel,{get:()=>modal?.data.time??'12:00',set:time=>{if(!modal)return;modal.data.time=time;$('#sheet [data-time-text]').textContent=timeText(time)}}):null}
@@ -757,6 +785,7 @@ case'plan': {
  break;
 }
 case'item':title='준비물 '+(d.id?'수정':'추가');html=field('준비물 이름','title',d.title,{max:100})+field('메모','note',d.note,{multiline:true,max:1000})+toggle('중요한 준비물',d.important,'important','draft')+(d.id?textBtn('이 준비물 삭제','delete-item'):'');break;
+case'save-list':title='이 준비물 목록을 저장할까요?';html=`<p>다음 ‘${escape(d.type)}’부터 이 ${d.titles.length}가지로 시작해요. 지금 쓰는 ‘${escape(d.type)}’ 기본 목록은 이 목록으로 바뀌어요.</p><p class="small muted">${d.titles.map(escape).join(' · ')}</p><p class="small muted">이미 만든 다른 데이트는 그대로예요. 준비물 메모와 챙긴 표시는 저장하지 않아요. ‘유형별 기본 준비물 편집’에서 언제든 고치거나 되돌릴 수 있어요.</p>`;break;
 case'template':title='기본 준비물 편집';html=templateEditorHtml(d);break;
 case'ann':title='기억하고 싶은 날';html=field('이름 · 예: 생일','title',d.title)+dateChoice('날짜','date')+toggle('매년 반복',d.annual,'annual','draft')+annReminder(d)+field('선물·예약 계획','note',d.note,{multiline:true})+webNotice+(d.id?calendarBtn('custom'+d.id):'')+(d.id?textBtn('기념일 삭제','delete-ann'):'');break;
 case'auto':title=d.title+' 준비';html=field('선물·예약 계획','note',d.note,{multiline:true})+annReminder(d)+webNotice+calendarBtn(d.key);break;
@@ -870,6 +899,7 @@ case'memory': {
 case'profile':Object.assign(state.settings,{me:d.me.trim(),partner:d.partner.trim(),start:d.start,homePhoto:isPhoto(d.homePhoto)?d.homePhoto:null});break;
 case'plan':{if(!d.date||!d.time)return error('날짜와 시간을 골라주세요.');if(takenSeason(d).length){renderSheet();return;}const id=d.id||uid();if(d.id){const p=state.plans.find(p=>p.id===id);const{title,occasion}=planName(d,p);Object.assign(p,{title,dateTime:d.date+'T'+d.time,evening:d.evening,twoHours:d.twoHours});if(occasion)p.occasion=occasion;else delete p.occasion}else if(d.copyId){const source=state.plans.find(p=>p.id===d.copyId);const{title,occasion}=planName(d);state.plans.push({...copyPlan(source,id,d.date,d.time),title,evening:d.evening,twoHours:d.twoHours,...(occasion&&{occasion})});added={plan:id}}else{return saveNewDate(d,id);}selected=id;showRemaining=false;active=1;break;}
 case'item':{if(!d.title.trim())return error('준비물 이름을 입력해 주세요.');const p=current();if(d.id)Object.assign(p.items.find(i=>i.id===d.id),{title:d.title.trim(),note:d.note.trim(),important:d.important});else p.items.push({...d,id:uid(),title:d.title.trim(),checked:false});break;}
+case'save-list':state.templates[d.type]=d.titles;break;
 case'template':{const lines=d.lines.split('\n').map(s=>s.trim()).filter(Boolean);if(!lines.length)return error('준비물을 한 가지 이상 적어 주세요.');state.templates[d.type]=lines;break;}
 case'ann':{if(!d.title.trim())return error('기념일 이름을 입력해 주세요.');const entry={...d,id:d.id||uid(),title:d.title.trim()};if(d.id)Object.assign(state.anniversaries.find(a=>a.id===d.id),entry);else{state.anniversaries.push(entry);added={ann:entry.id}}break;}
 case'calendar':void sendCalendar(d);return;
@@ -1109,6 +1139,7 @@ case'add-picnic-option': {
  if (e.detail === 0) $('#picnic-suggestions-title')?.focus({preventScroll:true});
  break;
 }
+case'save-list':{const p=current(),titles=listTitles(p);if(!titles.length)break;if(JSON.stringify(titles)===JSON.stringify(defaultList(state,p.type))){toast('이미 이 목록으로 시작해요.');break}openSheet('save-list',{type:p.type,titles});break;}
 case'new-item':openSheet('item',{title:'',note:'',important:false});break;
 case'edit-item':openSheet('item',current().items.find(i=>i.id===id));break;
 case'delete-item':if(modal?.kind!=='item')break;current().items=current().items.filter(i=>i.id!==modal.data.id);persist();closeSheet();render();break;
@@ -1170,6 +1201,7 @@ case'backup-guide':openSheet('settings');$('#sheet .backup-group').scrollIntoVie
 case'install-guide':openSheet('install');break;
 case'install-skip':installView=false;renderWelcome();break;
 case'copy-address':void copyAddress();break;
+case'check-update':void checkUpdate();break;
 case'use-update':void openUpdate(button);break;
 case'privacy':case'terms':openLegal(a);break;
 case'policy-link':{const doc=value.match(/^\.\/(privacy|terms)\.html$/)?.[1];if(doc&&modal?.kind==='legal'&&modal.data.doc!==doc)openLegal(doc);else if(/^(https:\/\/|mailto:)/.test(value))openUrl(value);break;}
@@ -1246,7 +1278,7 @@ function settingsHtml(){const s=state.settings;return `${pushHtml()}${!NATIVE?''
  ${IN_BROWSER?`<section class="settings-group"><h3>홈 화면</h3><p class="small muted">지금은 ${PLACE}에서 쓰고 있어요. 한동안 열지 않으면 기록이 지워질 수 있으니 홈 화면에 추가해 주세요.</p>${textBtn('홈 화면에 추가하고 기록 옮기기','install-guide')}</section>`:''}
  ${NATIVE?'':`<section class="settings-group"><h3>캘린더</h3><p class="small muted">데이트와 기념일을 휴대폰 캘린더에 넣으면 잊지 않게 알려 줘요.</p>${comingPlans(state).length+comingOccasions(state).length?textBtn('다가오는 일정 모두 추가하기','calendar'):'<p class="small muted">아직 다가오는 일정이 없어요.</p>'}</section>`}
  ${backupHtml()}
- <section class="settings-group"><h3>정보</h3>${textBtn('개인정보 처리방침','privacy')}${textBtn('서비스 이용약관','terms')}${SUPPORT_EMAIL?textBtn('문의하기','contact'):''}<p class="small muted">챙겼어? ${escape(version)}</p></section>`}
+ <section class="settings-group"><h3>정보</h3>${NATIVE?'':updateReady?btn('새 버전으로 열기','use-update','primary full'):textBtn(checkingUpdate?'확인하는 중…':'새 버전 확인하기','check-update',checkingUpdate?'disabled':'')}${textBtn('개인정보 처리방침','privacy')}${textBtn('서비스 이용약관','terms')}${SUPPORT_EMAIL?textBtn('문의하기','contact'):''}<p class="small muted">챙겼어? ${escape(version)}</p></section>`}
 // ---------- 백업 (settings) ----------
 function backupHtml(){
  const file=`<p class="small muted">${DRIVE?'기록과 사진을 파일 하나로 만들어 직접 보관하고 옮겨요. 구글 백업을 쓸 수 없을 때 써 주세요.':NATIVE?'기록은 이 휴대폰에만 있어요. 휴대폰을 바꾸기 전에 백업 파일을 내보내 드라이브나 메일에 보관해 주세요.':'기록은 이 휴대폰의 브라우저 저장 공간에만 있어요. 홈 화면에서 챙겼어?를 지우거나 방문 기록과 웹사이트 데이터를 지우면 기록도 사라질 수 있으니, 가끔 백업 파일을 내보내 파일 앱이나 메일에 보관해 주세요.'}</p>${NATIVE?'':'<p class="small muted">다른 휴대폰의 챙겼어?에서 내보낸 백업 파일도 불러올 수 있어요. 노트와 오늘의 노트는 백업에 들어가지 않아 옮겨지지 않아요.</p>'}<p class="small muted">백업에는 개인정보가 들어 있으니 다른 사람과 공유하지 마세요.</p>${textBtn('백업 내보내기','export-backup')}${textBtn('백업 불러오기','import-backup')}<input type="file" id="backup-file" accept="application/json,.json" hidden>`;
@@ -1390,6 +1422,8 @@ async function undoRestore(){
  undo=null;try{await deleteUndo()}catch{}
  if(modal===sheet)closeSheet();render();toast('복원 전 기록으로 돌아왔어요.');
 }
+// A date's list as it would start the next one: names only, in the order they were written, each once.
+const listTitles=p=>[...new Set((p?.items??[]).map(i=>i.title.trim()).filter(Boolean))];
 function templateEditorHtml(d){const chips=[...Object.keys(templates),...PACK_TYPES,...SEASON_TYPES].map(type=>`<button type="button" class="chip ${type===d.type?'active':''}" data-action="template-type" data-value="${escape(type)}">${escape(type)}</button>`).join('');
  return '<p>한 줄에 하나씩 적어 주세요. 저장한 목록은 다음 데이트부터 사용돼요.</p><div class="chips">'+chips+'</div>'+field(d.type+' 기본 목록','lines',d.lines,{multiline:true,rows:7,max:10000})+textBtn('기본값으로 되돌리기','template-reset');
 }
@@ -1444,4 +1478,4 @@ window.addEventListener('resize',()=>{if($('.pager')){$('.pager').scrollLeft=act
 document.fonts?.ready.then(alignHome);
 setInterval(()=>{const today=localDay();if(today!==lastDay){lastDay=today;render()}if(todayNote||modal?.kind==='today-note')void expireTodayNote()},60000);
 applyTheme();render();persist(false);refreshNotify();mergeWidgetChecks();void expireTodayNote();
-if(!NATIVE)void watchUpdate(()=>{updateReady=true;if(!welcomeView&&!document.activeElement?.dataset?.inquiry)render()});
+if(!NATIVE)void watchUpdate(atStart=>{updateReady=true;if(atStart)void updateAtStart();if(!welcomeView&&!document.activeElement?.dataset?.inquiry)render()});

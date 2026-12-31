@@ -2,7 +2,7 @@
 // native.js uses it when the app does not run inside Capacitor. The saved data is in web-store.js.
 
 // The web app's own number, apart from the Android one (package.json, build.gradle). Raise it with every published change.
-export const WEB_VERSION='0.3.0';
+export const WEB_VERSION='0.4.0';
 
 // The browser's back (the button, or a swipe from the edge on an iPhone) closes what is open, like Android's back button.
 // One extra history entry stands above the page: going back lands on the page itself, step() closes one thing, and the entry is put
@@ -33,20 +33,29 @@ export function iosPlace(){
 
 // ---------- Opening without a network, and new versions (sw.js) ----------
 let worker=null;
-const CHECK_MS=60*60*1000;
+const CHECK_MS=60*1000;
 // ready() runs when a newer version is on the device and only waits to be used. A home-screen app can stay open for days, so coming
-// back to it also looks for one, at most once an hour.
+// back to it also looks for one, at most once a minute: iPhones keep a closed app alive, and an hour left people on old versions.
+// The first ready() gets true when the new one was already there at the start, before anyone could have touched anything.
 export async function watchUpdate(ready){
  if(!('serviceWorker'in navigator))return;
  try{worker=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})}
  catch(error){console.warn(error);return}
  // With no worker in charge yet this is the first visit, not an update.
- const look=()=>{if(worker.waiting&&navigator.serviceWorker.controller)ready()};
+ const look=atStart=>{if(worker.waiting&&navigator.serviceWorker.controller)ready(atStart===true)};
  const follow=next=>next?.addEventListener('statechange',look);
  worker.addEventListener('updatefound',()=>follow(worker.installing));
- follow(worker.installing);look();
+ follow(worker.installing);look(true);
  let checked=Date.now();
  watchReturn(()=>{if(Date.now()-checked<CHECK_MS)return;checked=Date.now();worker.update().catch(()=>{})});
+}
+// Asked for in settings: 'ready', 'latest', or 'failed' (no network, or files still on their way to the server).
+export async function findUpdate(){
+ if(!worker)return'failed';
+ try{await worker.update()}catch(error){console.warn(error);return'failed'}
+ const next=worker.installing;
+ if(next)await new Promise(done=>{const see=()=>{if(next.state!=='installing')done()};next.addEventListener('statechange',see);see();setTimeout(done,30000)});
+ return worker.waiting?'ready':next?'failed':'latest';
 }
 // Call only once everything is saved: the page loads again.
 export function useUpdate(){
