@@ -5,7 +5,9 @@
 export const RECEIVER='https://chaeng-inquiry.chaenggyeosseo.workers.dev/';
 export const MAIL='ashgurgit@gmail.com';
 export const KINDS=['버그','기능 제안','기타'];
-export const TEXT_LIMIT=1000;
+// To write; longer ones from before 0.6.5 are still shown whole (the server takes 1000).
+export const TEXT_LIMIT=200;
+const SHOWN_LIMIT=1000;
 const WAIT_MS=20000;
 
 // '' or what is wrong with it.
@@ -26,7 +28,7 @@ export async function sendInquiry(inquiry){
 export async function readPosts(){
  const answer=await(await fetch(RECEIVER,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(WAIT_MS)})).json();
  if(answer?.ok!==true||!Array.isArray(answer.posts))throw new Error('no list');
- return answer.posts.filter(p=>p&&KINDS.includes(p.kind)&&typeof p.text==='string'&&p.text.trim()&&/^\d{4}-\d{2}-\d{2}$/.test(p.day)).slice(0,300).map(p=>({kind:p.kind,text:p.text.slice(0,TEXT_LIMIT),day:p.day}));
+ return answer.posts.filter(p=>p&&KINDS.includes(p.kind)&&typeof p.text==='string'&&p.text.trim()&&/^\d{4}-\d{2}-\d{2}$/.test(p.day)).slice(0,300).map(p=>({kind:p.kind,text:p.text.slice(0,SHOWN_LIMIT),day:p.day}));
 }
 const mailBody=({text})=>text.trim().replace(/\r?\n/g,'\r\n');
 const mailSubject=({kind})=>`[챙겼어?] ${kind}`;
