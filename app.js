@@ -8,7 +8,7 @@ import{createDriveBackup,counts,hasRecords,errorCode}from'./drive-backup.js';
 import{applyBackup}from'./model.js';
 import{wheelHtml,mountWheels,stepTime,timeText,WHEELS}from'./time-wheel.js';
 import{PUSH_SERVER,readPush,pushOn,pushLate,pushPermission,mayOfferPush,pushOffered,turnOnPush,turnOffPush}from'./web-push.js';
-import{readTick,tickOn,setTick,startTicks,tick,stopTicks}from'./web-tick.js';
+import{startTicks,tick,stopTicks}from'./web-tick.js';
 import{ITEMS_ON,readItems,mayAskItems,itemsOn,setItems,countItems}from'./web-items.js';
 import{iosPlace,noZoom,watchPictures,watchUpdate,findUpdate,useUpdate}from'./web-app.js';
 import{readBackupMark,saveBackupMark,shareCalendar}from'./native.js';
@@ -18,7 +18,7 @@ import{comingPlans,comingOccasions,calendarEvents,icsText,shortHash}from'./calen
 // records stay as they are, so a backup keeps them for Android.
 const NATIVE=isNativeApp();
 // Reminders: always in the phone app; in the web app once its server is set up (web-push.js) and they are turned on here.
-if(!NATIVE){await readPush();await readTick();await readItems()}
+if(!NATIVE){await readPush();await readItems()}
 const reminding=()=>NATIVE||pushOn();
 // Where the web app runs on an iPhone: 'app' (home screen), 'safari', 'other' (a browser inside another app); null elsewhere.
 const IOS=NATIVE?null:iosPlace(),IN_BROWSER=IOS==='safari'||IOS==='other';
@@ -541,7 +541,7 @@ paths.idea='M9 18h6 M10 21h4 M8.5 15a6 6 0 1 1 7 0c-.6.5-.8 1-.8 1.5H9.3c0-.5-.2
 paths.chat='M4 5h16v11H11l-5 4v-4H4z M8 9h8 M8 12h5';
 const KIND_INFO={'버그':['bug','안 되거나 이상한 점을 알려 주세요'],'기능 제안':['idea','있었으면 하는 기능을 들려주세요'],'기타':['chat','하고 싶은 말을 남겨 주세요']};
 // inquiryKind: the tile that is open; writing: its form shows in place of the list. posts: null until read, 'failed', or the list.
-let inquiryKind=null,writing=false,posts=null,postsAt=0;
+let inquiryKind=null,writing=false,posts=null;
 let inquiry=newInquiry(),inquiryStatus='',inquiryNote='';
 if(!NATIVE)try{const kept=JSON.parse(sessionStorage.getItem(INQUIRY_DRAFT));if(kept&&KINDS.includes(kept.kind)&&['id','text','email'].every(k=>typeof kept[k]==='string'))inquiry={...inquiry,id:kept.id,kind:kept.kind,text:kept.text,email:kept.email}}catch{}
 function keepInquiry(){try{if(inquiry.text||inquiry.email)sessionStorage.setItem(INQUIRY_DRAFT,JSON.stringify(inquiry));else sessionStorage.removeItem(INQUIRY_DRAFT)}catch{}}
@@ -558,11 +558,12 @@ function postsHtml(){
  return posts.filter(p=>p.kind===inquiryKind).map(p=>`<article class="post"><p>${escape(p.text)}</p><small>${friendly(p.day)}</small></article>`).join('')||'<p class="muted">아직 공개된 글이 없어요. 첫 글을 남겨 주세요.</p>';
 }
 // Read when a tile is opened, at most every five minutes. Only the list is drawn again, never a form someone is writing in.
-async function loadPosts(again=false){
- if(!RECEIVER||!again&&Array.isArray(posts)&&Date.now()-postsAt<5*60*1000)return;
+// Read each time a kind is opened or the app is come back to, so a post just made public shows; the last list stays until then.
+async function loadPosts(){
+ if(!RECEIVER)return;
  const draw=()=>{const list=$('[data-posts]');if(list)list.innerHTML=postsHtml()};
  if(!Array.isArray(posts)){posts=null;draw()}
- try{posts=await readPosts();postsAt=Date.now()}catch(problem){console.warn(problem);if(!Array.isArray(posts))posts='failed'}
+ try{posts=await readPosts()}catch(problem){console.warn(problem);if(!Array.isArray(posts))posts='failed'}
  draw();
 }
 function showInquiry(kind,write=false){
@@ -649,7 +650,7 @@ function current(){return state.plans.find(p=>p.id===selected)}
 function uid(){return crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)}
 function context(){return modal?.data??welcomeDraft}
 function dateChoice(label,key,max=''){const value=context()[key]||'',open=picker?.field===key;return `<button type="button" class="choice" data-action="date-open" data-field-name="${key}" data-max="${max}" aria-expanded="${open}"><span class="choice-symbol">${icon('calendar')}</span><span class="choice-text"><small>${escape(label)}</small><strong>${friendly(value)}</strong></span>${icon(open?'up':'down')}</button>${open?calendarHtml():''}`}
-function calendarHtml(){const today=localDay(),y=picker.year,m=picker.month,month=`${y}-${String(m).padStart(2,'0')}`,selectedDate=context()[picker.field],max=picker.max,maxYear=max?Number(max.slice(0,4)):Number(today.slice(0,4))+20;let body='';if(picker.mode==='years'){body=`<div class="calendar-options" data-years>${Array.from({length:maxYear-1899},(_,i)=>1900+i).map(v=>`<button type="button" data-action="cal-year" data-value="${v}" class="${v===y?'active':''}">${v}년</button>`).join('')}</div>`}else if(picker.mode==='months'){body=`<div class="calendar-options">${Array.from({length:12},(_,i)=>i+1).map(v=>`<button type="button" data-action="cal-month" data-value="${v}" ${max&&`${y}-${String(v).padStart(2,'0')}`>max.slice(0,7)?'disabled':''} class="${v===m?'active':''}">${v}월</button>`).join('')}</div>`}else{const offset=new Date(y,m-1,1).getDay(),count=daysIn(y,m);body=`<div class="calendar-scroll"><div class="calendar-grid">${['일','월','火','수','목','금','토'].map(d=>`<span class="weekday">${d==='火'?'화':d}</span>`).join('')}${Array.from({length:Math.ceil((offset+count)/7)*7},(_,i)=>{const day=i-offset+1;if(day<1||day>count)return'<span class="day"></span>';const value=`${month}-${String(day).padStart(2,'0')}`;return `<span class="day"><button type="button" data-action="cal-day" data-value="${value}" aria-label="${friendly(value)}" aria-pressed="${value===selectedDate}" ${max&&value>max?'disabled':''} class="${value===selectedDate?'selected ':''}${value===today?'today':''}">${day}</button></span>`}).join('')}</div></div>`}const weekend=new Date().getDay(),quick=max?[]:[['오늘',today],['내일',addDays(today,1)],['이번 주말',addDays(today,(6-weekend+7)%7)]];return `${quick.length?`<div class="chips">${quick.filter(([,d])=>!max||d<=max).map(([label,date])=>`<button type="button" class="chip" data-action="cal-day" data-value="${date}">${label}</button>`).join('')}</div>`:''}<div class="calendar"><div class="calendar-head"><button type="button" class="icon-btn" data-action="cal-prev" aria-label="이전 달" ${y===1900&&m===1?'disabled':''}>${icon('left')}</button><button type="button" data-action="cal-years">${y}년 ${icon('down')}</button><button type="button" data-action="cal-months">${m}월 ${icon('down')}</button><button type="button" class="icon-btn" data-action="cal-next" aria-label="다음 달" ${month>=`${maxYear}-${max?max.slice(5,7):'12'}`?'disabled':''}>${icon('right')}</button></div>${body}</div>`}
+function calendarHtml(){const today=localDay(),y=picker.year,m=picker.month,month=`${y}-${String(m).padStart(2,'0')}`,selectedDate=context()[picker.field],max=picker.max,maxYear=max?Number(max.slice(0,4)):Number(today.slice(0,4))+20,/* The day a couple met: the last 20 years (owner, 2027-01-01). The arrow goes further back, and the list with it. */firstYear=!NATIVE&&picker.field==='start'?Math.min(y,Number(today.slice(0,4))-20):1900;let body='';if(picker.mode==='years'){body=`<div class="calendar-options" data-years>${Array.from({length:maxYear-firstYear+1},(_,i)=>firstYear+i).map(v=>`<button type="button" data-action="cal-year" data-value="${v}" class="${v===y?'active':''}">${v}년</button>`).join('')}</div>`}else if(picker.mode==='months'){body=`<div class="calendar-options">${Array.from({length:12},(_,i)=>i+1).map(v=>`<button type="button" data-action="cal-month" data-value="${v}" ${max&&`${y}-${String(v).padStart(2,'0')}`>max.slice(0,7)?'disabled':''} class="${v===m?'active':''}">${v}월</button>`).join('')}</div>`}else{const offset=new Date(y,m-1,1).getDay(),count=daysIn(y,m);body=`<div class="calendar-scroll"><div class="calendar-grid">${['일','월','火','수','목','금','토'].map(d=>`<span class="weekday">${d==='火'?'화':d}</span>`).join('')}${Array.from({length:Math.ceil((offset+count)/7)*7},(_,i)=>{const day=i-offset+1;if(day<1||day>count)return'<span class="day"></span>';const value=`${month}-${String(day).padStart(2,'0')}`;return `<span class="day"><button type="button" data-action="cal-day" data-value="${value}" aria-label="${friendly(value)}" aria-pressed="${value===selectedDate}" ${max&&value>max?'disabled':''} class="${value===selectedDate?'selected ':''}${value===today?'today':''}">${day}</button></span>`}).join('')}</div></div>`}const weekend=new Date().getDay(),quick=max?[]:[['오늘',today],['내일',addDays(today,1)],['이번 주말',addDays(today,(6-weekend+7)%7)]];return `${quick.length?`<div class="chips">${quick.filter(([,d])=>!max||d<=max).map(([label,date])=>`<button type="button" class="chip" data-action="cal-day" data-value="${date}">${label}</button>`).join('')}</div>`:''}<div class="calendar"><div class="calendar-head"><button type="button" class="icon-btn" data-action="cal-prev" aria-label="이전 달" ${y===1900&&m===1?'disabled':''}>${icon('left')}</button><button type="button" data-action="cal-years">${y}년 ${icon('down')}</button><button type="button" data-action="cal-months">${m}월 ${icon('down')}</button><button type="button" class="icon-btn" data-action="cal-next" aria-label="다음 달" ${month>=`${maxYear}-${max?max.slice(5,7):'12'}`?'disabled':''}>${icon('right')}</button></div>${body}</div>`}
 function typeCard(type,title,desc){return `<button type="button" class="type-card ${type===title?'active':''}" data-action="type" data-value="${title}" aria-pressed="${type===title}"><div>${dateMascot(title,'type-mascot')}${type===title?icon('circle','selected-icon'):''}</div><strong>${title}</strong><small>${desc}</small></button>`}
 function typeChoices(type){return`<h3>이번엔 어떤 하루인가요?</h3><div class="type-grid">${typeInfo.filter(([title])=>title!==CUSTOM_DATE_TYPE).map(([title,desc])=>typeCard(type,title,desc)).join('')}</div><div class="pack-head"><h3>더 많은 데이트</h3></div><div class="type-grid">${typeCard(type,CUSTOM_DATE_TYPE,'우리만의 준비 목록')}${packInfo.map(([title,desc])=>typeCard(type,title,desc)).join('')}</div>${seasonChoices(type)}`}
 // Only the packs in season show here; the rest wait in '모든 시즌 데이트', listed by month.
@@ -684,7 +685,6 @@ if(!NATIVE){
  // A finger on a wheel also wakes a sound the phone has put to sleep.
  $('#sheet').addEventListener('touchend',e=>{if(e.target.closest?.('.time-panel'))startTicks()},{passive:true});
  $('#sheet').addEventListener('close',stopTicks);
- $('#sheet').addEventListener('change',e=>{if(!('tick'in e.target.dataset))return;const on=e.target.checked;setTick(on).catch(error=>{console.warn(error);toast('바꾼 설정을 저장하지 못했어요.')});if(on){startTicks();setTimeout(tick,120)}});
 }
 function homePhotoField(d){const photo=isPhoto(d.homePhoto)?d.homePhoto:null;return `<div class="home-photo-field">${photo?`<img src="${photoUrl(photo)}" alt="홈 사진">`:`<span class="home-photo-none">${icon('album')}</span>`}<div class="home-photo-copy"><strong>홈 사진</strong><small>${NATIVE?'홈과 잠금화면에':'홈에'} 보여요</small></div><div class="home-photo-actions"><button type="button" class="photo-pill primary" data-action="pick-home-photo">${icon('album')}${photo?'사진 바꾸기':'사진 고르기'}</button>${photo?'<button type="button" class="photo-pill" data-action="remove-home-photo">빼기</button>':''}</div></div>`}
 function profileFields(){const d=context();return homePhotoField(d)+field('나는 이렇게 불러주세요','me',d.me,{max:30})+field('연인은 이렇게 불러요','partner',d.partner,{max:30})+dateChoice('사귀기 시작한 날','start',localDay())}
@@ -700,7 +700,7 @@ const PLACE=IOS==='safari'?'Safari':'이 브라우저';
 function renderInstall(){$('#app').innerHTML=`<div class="welcome install"><img class="welcome-logo" src="./picnic-logo.png" alt=""><h1>홈 화면에 추가하고<br>시작해요</h1><p class="muted">기록은 이 휴대폰 안에만 저장돼요. ${PLACE}에서 적은 기록은 홈 화면의 챙겼어?에서 보이지 않고, 한동안 열지 않으면 지워질 수 있어요.</p>${installSteps()}</div><div class="welcome-footer">${textBtn('추가하지 않고 여기서 써 볼게요','install-skip')}</div>`}
 function installHtml(){return `<p class="install-lead">홈 화면에서 열면 앱처럼 쓸 수 있고, 오래 열지 않아 기록이 지워질 걱정도 적어요.</p>${installSteps()}<div class="install-move"><strong>여기 적은 기록 옮기기</strong><p>${PLACE}에 적은 기록은 저절로 옮겨지지 않아요. 설정의 ‘백업 내보내기’로 파일을 저장한 뒤, 홈 화면의 챙겼어?를 열어 설정의 ‘백업 불러오기’로 가져와 주세요. 노트와 오늘의 노트는 옮겨지지 않아요.</p></div>`}
 async function copyAddress(){try{await navigator.clipboard.writeText(location.origin+location.pathname);toast('주소를 복사했어요.')}catch{toast('복사하지 못했어요. 주소창의 주소를 길게 눌러 복사해 주세요.')}}
-function renderWelcome(){if(installView){renderInstall();return}const old=$('.welcome')?.scrollTop||0;$('#app').innerHTML=`<div class="welcome"><img class="welcome-logo" src="./picnic-logo.png" alt=""><strong class="brand-name welcome-brand"><img class="wordmark" src="./wordmark.webp" alt="챙겼어?" width="480" height="164"></strong><h1>우리의 하루를<br>조금 더 다정하게.</h1><p class="muted">작은 준비는 여기 맡겨두세요.<br>애칭과 처음 만난 날은 천천히 알려줘도 좋아요.</p>${profileFields()}${IOS==='app'?'<p class="small muted">Safari에서 쓰던 기록이 있다면, Safari의 챙겼어? 설정에서 백업을 내보낸 뒤 여기 설정에서 불러와 주세요.</p>':''}</div><div class="welcome-footer">${btn('우리의 하루 시작하기','welcome-save','primary full')}</div>`;$('.welcome').scrollTop=old;}
+function renderWelcome(){if(installView){renderInstall();return}const old=$('.welcome')?.scrollTop||0;$('#app').innerHTML=`<div class="welcome"><img class="welcome-logo" src="./picnic-logo.png" alt=""><strong class="brand-name welcome-brand"><img class="wordmark" src="./wordmark.webp" alt="챙겼어?" width="480" height="164"></strong><h1>우리의 하루를<br>조금 더 다정하게.</h1><p class="muted">작은 준비는 여기 맡겨두세요.<br>애칭과 처음 만난 날은 천천히 알려줘도 좋아요.</p>${profileFields()}</div><div class="welcome-footer">${btn('우리의 하루 시작하기','welcome-save','primary full')}</div>`;$('.welcome').scrollTop=old;}
 // ---------- 캘린더에 추가 (web app, calendar.js) ----------
 // pick: {plan} one date, {key} one anniversary, {} everything coming.
 const calendarPick=({plan,key},now=new Date())=>({plans:key?[]:comingPlans(state,now).filter(p=>!plan||p.id===plan),occasions:plan?[]:comingOccasions(state,now).filter(a=>!key||a.key===key)});
@@ -1195,7 +1195,7 @@ case'calendar':{
 case'inquiry-open':showInquiry(value);void loadPosts();break;
 case'inquiry-write':showInquiry(inquiryKind,true);break;
 case'inquiry-back':showInquiry(writing?inquiryKind:null);break;
-case'inquiry-reload':void loadPosts(true);break;
+case'inquiry-reload':void loadPosts();break;
 case'inquiry-send':void submitInquiry();break;
 case'inquiry-mail':mailInquiry();break;
 case'inquiry-copy':void copyInquiry();break;
@@ -1284,10 +1284,9 @@ async function switchPush(on){
 function settingsHtml(){const s=state.settings;return `${pushHtml()}${!NATIVE?'':`<section class="settings-group"><h3>알림</h3>${notifyPermission&&notifyPermission!=='granted'?`<div class="notify-off">${icon('bell')}<p><strong>알림이 꺼져 있어요</strong><span>기념일과 약속 알림을 받으려면 알림을 켜 주세요.</span></p><button type="button" class="btn primary" data-action="enable-notifications">알림 켜기</button></div>`:''}${toggle('알림에 일정 이름 보이기',!s.privateNotifications,'privateNotifications','setting',true)}<p class="small muted">끄면 일정 이름 없이 “곧 약속 시간이에요”처럼만 알려요.</p>${toggle('기념일 일주일 전에도 알림',s.weekBefore,'weekBefore','setting')}<p class="small muted">알림을 켠 기념일마다 일주일 전 저녁 7시에 한 번 더 알려요. 선물이나 예약을 챙길 시간이에요.</p>${LOCK_NOTICE?`${toggle('잠금화면에 함께한 날 띄우기',Boolean(s.lockNotice),'lockNotice','setting')}<p class="small muted">${s.start?'잠금화면과 알림창에 ‘함께한 지 N일’과 두 사람 애칭이 늘 떠 있어요. 소리는 나지 않고, 날마다 저절로 바뀌어요.':'만난 날을 넣으면 잠금화면에 ‘함께한 지 N일’을 띄울 수 있어요.'}</p>`:''}</section>`}
  ${IN_BROWSER?`<section class="settings-group"><h3>홈 화면</h3><p class="small muted">지금은 ${PLACE}에서 쓰고 있어요. 한동안 열지 않으면 기록이 지워질 수 있으니 홈 화면에 추가해 주세요.</p>${textBtn('홈 화면에 추가하고 기록 옮기기','install-guide')}</section>`:''}
  ${NATIVE?'':`<section class="settings-group"><h3>캘린더</h3><p class="small muted">데이트와 기념일을 휴대폰 캘린더에 넣으면 잊지 않게 알려 줘요.</p>${comingPlans(state).length+comingOccasions(state).length?textBtn('다가오는 일정 모두 추가하기','calendar'):'<p class="small muted">아직 다가오는 일정이 없어요.</p>'}</section>`}
- ${NATIVE?'':`<section class="settings-group"><h3>소리</h3>${toggle('시간 고를 때 틱틱 소리',tickOn(),'1','tick')}<p class="small muted">휴대폰이 무음이면 들리지 않아요.</p></section>`}
  ${NATIVE||!ITEMS_ON?'':`<section class="settings-group"><h3>기본 목록 만들기 돕기</h3>${toggle('넣고 뺀 준비물 알려 주기',itemsOn(),'1','share-items')}<p class="small muted">데이트 종류와 준비물 이름만 보내고, 누가 보냈는지는 저장하지 않아요.</p></section>`}
  ${backupHtml()}
- <section class="settings-group"><h3>정보</h3>${NATIVE?'':updateReady?btn('새 버전으로 열기','use-update','primary full'):textBtn(checkingUpdate?'확인하는 중…':'새 버전 확인하기','check-update',checkingUpdate?'disabled':'')}${textBtn('개인정보 처리방침','privacy')}${textBtn('서비스 이용약관','terms')}${SUPPORT_EMAIL?textBtn('문의하기','contact'):''}<p class="small muted">챙겼어? ${escape(version)}</p></section>`}
+ <section class="settings-group"><h3>정보</h3>${NATIVE?'':updateReady?btn('새 버전으로 열기','use-update','primary full'):textBtn(checkingUpdate?'확인하는 중…':'새 버전 확인하기','check-update',checkingUpdate?'disabled':'')}${textBtn('개인정보 처리방침','privacy')}${textBtn('서비스 이용약관','terms')}${SUPPORT_EMAIL?textBtn('문의하기','contact'):''}<p class="small muted"${NATIVE?'':` data-version="${escape(version)}"`}>${NATIVE?`챙겼어? ${escape(version)}`:updateReady?'새 버전이 준비됐어요':'최신 버전이에요'}</p></section>`}
 // ---------- 백업 (settings) ----------
 function backupHtml(){
  const file=`<p class="small muted">${DRIVE?'기록과 사진을 파일 하나로 만들어 직접 보관하고 옮겨요. 구글 백업을 쓸 수 없을 때 써 주세요.':NATIVE?'기록은 이 휴대폰에만 있어요. 휴대폰을 바꾸기 전에 백업 파일을 내보내 드라이브나 메일에 보관해 주세요.':'기록은 이 휴대폰의 브라우저 저장 공간에만 있어요. 홈 화면에서 챙겼어?를 지우거나 방문 기록과 웹사이트 데이터를 지우면 기록도 사라질 수 있으니, 가끔 백업 파일을 내보내 파일 앱이나 메일에 보관해 주세요.'}</p>${NATIVE?'':'<p class="small muted">다른 휴대폰의 챙겼어?에서 내보낸 백업 파일도 불러올 수 있어요. 노트와 오늘의 노트는 백업에 들어가지 않아 옮겨지지 않아요.</p>'}<p class="small muted">백업에는 개인정보가 들어 있으니 다른 사람과 공유하지 마세요.</p>${textBtn('백업 내보내기','export-backup')}${textBtn('백업 불러오기','import-backup')}<input type="file" id="backup-file" accept="application/json,.json" hidden>`;
@@ -1489,4 +1488,5 @@ setInterval(()=>{const today=localDay();if(today!==lastDay){lastDay=today;render
 applyTheme();render();persist(false);refreshNotify();mergeWidgetChecks();void expireTodayNote();
 if(!NATIVE)watchPictures();
 if(!NATIVE)noZoom();
+if(!NATIVE)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&inquiryKind&&!writing)void loadPosts()});
 if(!NATIVE)void watchUpdate(atStart=>{updateReady=true;if(atStart)void updateAtStart();if(!welcomeView&&!document.activeElement?.dataset?.inquiry)render()});
