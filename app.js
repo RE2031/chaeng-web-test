@@ -547,7 +547,7 @@ if(!NATIVE)try{const kept=JSON.parse(sessionStorage.getItem(INQUIRY_DRAFT));if(k
 function keepInquiry(){try{if(inquiry.text||inquiry.email)sessionStorage.setItem(INQUIRY_DRAFT,JSON.stringify(inquiry));else sessionStorage.removeItem(INQUIRY_DRAFT)}catch{}}
 function inquiryPage(){
  if(!inquiryKind)return heading('문의','',true)+`<div class="inquiry-tiles">${KINDS.map((kind,i)=>`<button type="button" class="inquiry-tile tile-${i}" data-action="inquiry-open" data-value="${kind}"><span class="tile-icon">${icon(KIND_INFO[kind][0])}</span><span class="tile-copy"><strong>${kind}</strong><small>${KIND_INFO[kind][1]}</small></span>${icon('right')}</button>`).join('')}</div>`;
- const top=`<button type="button" class="back-link" data-action="inquiry-back">${icon('left')}${writing&&RECEIVER?`${inquiryKind} 목록`:'문의'}</button>`+heading(writing&&RECEIVER?`${inquiryKind} 쓰기`:inquiryKind,'',true);
+ const top=`<div class="inquiry-head"><button type="button" class="icon-btn" data-action="inquiry-back" aria-label="${writing&&RECEIVER?`${inquiryKind} 목록으로`:'문의로'} 돌아가기">${icon('left')}</button>${heading(writing&&RECEIVER?`${inquiryKind} 쓰기`:inquiryKind,'',true)}</div>`;
  if(!RECEIVER)return top+inquiryForm()+'<p class="small muted inquiry-soon">다른 사람들이 쓴 글 보기는 준비 중이에요.</p>';
  if(writing)return top+inquiryForm();
  return top+`<div class="inquiry"><p class="muted">${KIND_INFO[inquiryKind][1]}</p>${btn('글 쓰기','inquiry-write','primary full')}<h3 class="section-label">다른 사람들이 쓴 글</h3><div class="post-list" data-posts>${postsHtml()}</div></div>`;
@@ -557,7 +557,7 @@ function postsHtml(){
  if(posts==='failed')return`<p class="muted" role="status">글을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>${btn('다시 불러오기','inquiry-reload','outline full')}`;
  return posts.filter(p=>p.kind===inquiryKind).map(p=>`<article class="post"><p>${escape(p.text)}</p><small>${friendly(p.day)}</small></article>`).join('')||'<p class="muted">아직 공개된 글이 없어요. 첫 글을 남겨 주세요.</p>';
 }
-// Read when a tile is opened, at most every five minutes. Only the list is drawn again, never a form someone is writing in.
+// Only the list is drawn again, never a form someone is writing in.
 // Read each time a kind is opened or the app is come back to, so a post just made public shows; the last list stays until then.
 async function loadPosts(){
  if(!RECEIVER)return;
