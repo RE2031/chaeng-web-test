@@ -485,7 +485,7 @@ function prep(){
   <button class="back-link" data-action="plan-list">${icon('left')} ${openedFromHistory?'함께한 날':'일정 목록'}</button>
   <div class="detail-actions">
    ${textBtn('이 데이트 삭제하기','delete-plan')}
-   <button class="icon-btn" data-action="plan-menu" aria-label="데이트 더보기">${icon('more')}</button>
+   ${NATIVE?`<button class="icon-btn" data-action="plan-menu" aria-label="데이트 더보기">${icon('more')}</button>`:''}
   </div>
  </div>
   <header class="checklist-heading"><p class="eyebrow">${escape(p.type)}</p><h1>${escape(p.title)}</h1><button type="button" class="schedule-chip" data-action="edit-plan" aria-label="날짜·시간 수정, 지금은 ${friendly(p.dateTime.slice(0,10))} ${planTime(p.dateTime)}">${icon('calendar')}<span class="schedule-chip-when">${friendly(p.dateTime.slice(0,10))} ${planTime(p.dateTime)}</span><span class="schedule-chip-edit">${icon('edit')}바꾸기</span></button><p class="subtitle">${allDone?'준비 끝! 즐거운 데이트 하고 와요.':'하나씩 챙기고, 가볍게 떠나요.'}</p></header>
@@ -701,8 +701,8 @@ function installHtml(){return `<p class="install-lead">홈 화면에서 열면 �
 async function copyAddress(){try{await navigator.clipboard.writeText(location.origin+location.pathname);toast('주소를 복사했어요.')}catch{toast('복사하지 못했어요. 주소창의 주소를 길게 눌러 복사해 주세요.')}}
 function renderWelcome(){if(installView){renderInstall();return}const old=$('.welcome')?.scrollTop||0;$('#app').innerHTML=`<div class="welcome"><img class="welcome-logo" src="./picnic-logo.png" alt=""><strong class="brand-name welcome-brand"><img class="wordmark" src="./wordmark.webp" alt="챙겼어?" width="480" height="164"></strong><h1>우리의 하루를<br>조금 더 다정하게.</h1><p class="muted">작은 준비는 여기 맡겨두세요.<br>애칭과 처음 만난 날은 천천히 알려줘도 좋아요.</p>${profileFields()}</div><div class="welcome-footer">${btn('우리의 하루 시작하기','welcome-save','primary full')}</div>`;$('.welcome').scrollTop=old;}
 // ---------- 캘린더에 추가 (web app, calendar.js) ----------
-// pick: {plan} one date, {key} one anniversary, {} everything coming.
-const calendarPick=({plan,key},now=new Date())=>({plans:key?[]:comingPlans(state,now).filter(p=>!plan||p.id===plan),occasions:plan?[]:comingOccasions(state,now).filter(a=>!key||a.key===key)});
+// pick: {key} one anniversary, {} everything coming.
+const calendarPick=({key},now=new Date())=>({plans:key?[]:comingPlans(state,now),occasions:comingOccasions(state,now).filter(a=>!key||a.key===key)});
 const calendarBtn=key=>!NATIVE&&comingOccasions(state).some(a=>a.key===key)?textBtn('캘린더에 추가하기','calendar',`data-key="${escape(key)}"`):'';
 function openCalendar(pick,back){
  const s=state.settings,{plans}=calendarPick(pick);
@@ -765,7 +765,7 @@ case'memory': {
   (savedMemory(d.id)?textBtn('삭제하기','delete-memory'):'');
  break;
 }
-case'plan-menu':title='데이트 관리';html=(!NATIVE&&comingPlans(state).some(p=>p.id===selected)?textBtn('캘린더에 추가하기','calendar'):'')+textBtn(reminding()?'일정·알림 수정':'일정 수정','edit-plan')+textBtn('이 목록으로 새 데이트 만들기','copy-plan')+textBtn('이 데이트 삭제하기','delete-plan');saveLabel='닫기';break;
+case'plan-menu':title='데이트 관리';html=textBtn(reminding()?'일정·알림 수정':'일정 수정','edit-plan')+textBtn('이 목록으로 새 데이트 만들기','copy-plan')+textBtn('이 데이트 삭제하기','delete-plan');saveLabel='닫기';break;
 case'profile':title='우리의 기록';sub='애칭과 처음 만난 날을 담아두세요.';html=profileFields();break;
 case'plan': {
  if(d.step===1){title='어떤 데이트를 준비할까요?';html=typeChoices(d.type);saveLabel='다음';break;}
@@ -1189,7 +1189,7 @@ case'calendar':{
  // The file is made from what is saved.
  if(modal?.kind==='ann'){const was=state.anniversaries.find(o=>o.id===d.id);if(!was||['title','date','annual'].some(k=>was[k]!==d[k])){error('바꾼 내용을 먼저 저장해 주세요.');break}}
  if(key&&!saved)break;
- openCalendar(key?{key}:modal?.kind==='plan-menu'?{plan:selected}:{},modal&&{kind:modal.kind,data:modal.data});break;
+ openCalendar(key?{key}:{},modal&&{kind:modal.kind,data:modal.data});break;
 }
 case'inquiry-open':showInquiry(value);void loadPosts();break;
 case'inquiry-write':showInquiry(inquiryKind,true);break;
