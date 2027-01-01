@@ -10,7 +10,7 @@ import{wheelHtml,mountWheels,stepTime,timeText,WHEELS}from'./time-wheel.js';
 import{PUSH_SERVER,readPush,pushOn,pushLate,pushPermission,mayOfferPush,pushOffered,turnOnPush,turnOffPush}from'./web-push.js';
 import{startTicks,tick,stopTicks}from'./web-tick.js';
 import{ITEMS_ON,readItems,mayAskItems,itemsOn,setItems,countItems}from'./web-items.js';
-import{iosPlace,noZoom,watchPictures,watchUpdate,findUpdate,useUpdate}from'./web-app.js';
+import{iosPlace,noZoom,noCopy,watchPictures,watchUpdate,findUpdate,useUpdate}from'./web-app.js';
 import{readBackupMark,saveBackupMark,shareCalendar}from'./native.js';
 import{RECEIVER,MAIL,KINDS,TEXT_LIMIT,inquiryProblem,sendInquiry,readPosts,mailLink,mailText}from'./web-inquiry.js';
 import{comingPlans,comingOccasions,calendarEvents,icsText,shortHash}from'./calendar.js';
@@ -535,7 +535,7 @@ function render(){const positions=$$('.page').map(p=>p.scrollTop);if(welcomeView
 // What is being written outlives a reload, until it is sent. status: '', 'sending', 'sent', 'failed'.
 const INQUIRY_DRAFT='chaeng-webapp-inquiry';
 // open: the operator decides what is shown (the owner's wish, 2027-01-01). The server still asks for it: older ones may say no.
-const newInquiry=()=>({id:uid(),kind:KINDS[0],text:'',email:'',website:'',open:true});
+const newInquiry=()=>({id:uid(),kind:KINDS[0],text:'',website:'',open:true});
 paths.bug='M8 9h8v6a4 4 0 0 1-8 0z M9 9a3 3 0 0 1 6 0 M4 13h4 M16 13h4 M5 19l3.5-2.5 M19 19l-3.5-2.5 M5 7l3.5 2.5 M19 7l-3.5 2.5 M12 11v7';
 paths.idea='M9 18h6 M10 21h4 M8.5 15a6 6 0 1 1 7 0c-.6.5-.8 1-.8 1.5H9.3c0-.5-.2-1-.8-1.5';
 paths.chat='M4 5h16v11H11l-5 4v-4H4z M8 9h8 M8 12h5';
@@ -543,8 +543,8 @@ const KIND_INFO={'버그':['bug','안 되거나 이상한 점을 알려 주세�
 // inquiryKind: the tile that is open; writing: its form shows in place of the list. posts: null until read, 'failed', or the list.
 let inquiryKind=null,writing=false,posts=null;
 let inquiry=newInquiry(),inquiryStatus='',inquiryNote='';
-if(!NATIVE)try{const kept=JSON.parse(sessionStorage.getItem(INQUIRY_DRAFT));if(kept&&KINDS.includes(kept.kind)&&['id','text','email'].every(k=>typeof kept[k]==='string'))inquiry={...inquiry,id:kept.id,kind:kept.kind,text:kept.text,email:kept.email}}catch{}
-function keepInquiry(){try{if(inquiry.text||inquiry.email)sessionStorage.setItem(INQUIRY_DRAFT,JSON.stringify(inquiry));else sessionStorage.removeItem(INQUIRY_DRAFT)}catch{}}
+if(!NATIVE)try{const kept=JSON.parse(sessionStorage.getItem(INQUIRY_DRAFT));if(kept&&KINDS.includes(kept.kind)&&['id','text'].every(k=>typeof kept[k]==='string'))inquiry={...inquiry,id:kept.id,kind:kept.kind,text:kept.text}}catch{}
+function keepInquiry(){try{if(inquiry.text)sessionStorage.setItem(INQUIRY_DRAFT,JSON.stringify(inquiry));else sessionStorage.removeItem(INQUIRY_DRAFT)}catch{}}
 function inquiryPage(){
  if(!inquiryKind)return heading('문의','',true)+`<div class="inquiry-tiles">${KINDS.map((kind,i)=>`<button type="button" class="inquiry-tile tile-${i}" data-action="inquiry-open" data-value="${kind}"><span class="tile-icon">${icon(KIND_INFO[kind][0])}</span><span class="tile-copy"><strong>${kind}</strong><small>${KIND_INFO[kind][1]}</small></span>${icon('right')}</button>`).join('')}</div>`;
  const top=`<div class="inquiry-head"><button type="button" class="icon-btn" data-action="inquiry-back" aria-label="${writing&&RECEIVER?`${inquiryKind} 목록으로`:'문의로'} 돌아가기">${icon('left')}</button>${heading(writing&&RECEIVER?`${inquiryKind} 쓰기`:inquiryKind,'',true)}</div>`;
@@ -573,10 +573,9 @@ function showInquiry(kind,write=false){
 }
 function inquiryForm(){
  const sending=inquiryStatus==='sending',q=inquiry,byMail=!RECEIVER;
- if(inquiryStatus==='sent')return`<div class="inquiry"><div class="inquiry-result" role="status"><strong>글을 보냈어요</strong><p>운영자가 확인한 뒤 목록에 보일 수 있어요. ${q.email.trim()?`답장이 필요하면 ${escape(q.email.trim())}로 보낼게요.`:''}</p></div>${btn('목록으로','inquiry-back','outline full')}</div>`;
+ if(inquiryStatus==='sent')return`<div class="inquiry"><div class="inquiry-result" role="status"><strong>글을 보냈어요</strong><p>운영자가 확인한 뒤 목록에 보일 수 있어요.</p></div>${btn('목록으로','inquiry-back','outline full')}</div>`;
  return`<div class="inquiry">
   <label class="field"><span>내용</span><textarea data-inquiry="text" maxlength="${TEXT_LIMIT}" rows="6"${sending?' readonly':''}>${escape(q.text)}</textarea></label><span class="inquiry-count" data-inquiry-count>${q.text.length}/${TEXT_LIMIT}</span>
-  ${byMail?'':`<label class="field"><span>답장받을 이메일 (선택, 공개되지 않아요)</span><input data-inquiry="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="100" value="${escape(q.email)}"${sending?' readonly':''}></label>`}
   <label class="inquiry-trap" aria-hidden="true">비워 두세요<input data-inquiry="website" tabindex="-1" autocomplete="off" value=""></label>
   ${inquiryStatus==='failed'?`<div class="inquiry-result" role="alert"><strong>보내지 못했을 수 있어요</strong><p>${escape(inquiryNote)} 쓴 글은 그대로 있어요.</p>${btn('이메일로 보내기','inquiry-mail','outline full')}${btn('내용 복사하기','inquiry-copy','outline full')}</div>`:''}
   <p class="error" data-inquiry-error role="alert" hidden></p>
@@ -589,7 +588,7 @@ async function submitInquiry(){
  if(inquiryStatus==='sending'||inquiryBlocked())return;
  inquiryStatus='sending';drawInquiry();
  try{
-  await sendInquiry({...inquiry,text:inquiry.text.trim(),email:inquiry.email.trim()});
+  await sendInquiry({...inquiry,text:inquiry.text.trim()});
   inquiryStatus='sent';try{sessionStorage.removeItem(INQUIRY_DRAFT)}catch{}
  }catch(problem){
   console.warn(problem);inquiryStatus='failed';
@@ -1487,6 +1486,6 @@ document.fonts?.ready.then(alignHome);
 setInterval(()=>{const today=localDay();if(today!==lastDay){lastDay=today;render()}if(todayNote||modal?.kind==='today-note')void expireTodayNote()},60000);
 applyTheme();render();persist(false);refreshNotify();mergeWidgetChecks();void expireTodayNote();
 if(!NATIVE)watchPictures();
-if(!NATIVE)noZoom();
+if(!NATIVE){noZoom();noCopy()}
 if(!NATIVE)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&inquiryKind&&!writing)void loadPosts()});
 if(!NATIVE)void watchUpdate(atStart=>{updateReady=true;if(atStart)void updateAtStart();if(!welcomeView&&!document.activeElement?.dataset?.inquiry)render()});

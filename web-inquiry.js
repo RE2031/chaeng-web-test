@@ -9,10 +9,9 @@ export const TEXT_LIMIT=1000;
 const WAIT_MS=20000;
 
 // '' or what is wrong with it.
-export function inquiryProblem({text,email}){
+export function inquiryProblem({text}){
  if(!text.trim())return'내용을 적어 주세요.';
  if([...text.trim()].length>TEXT_LIMIT)return`내용은 ${TEXT_LIMIT}자까지 보낼 수 있어요.`;
- if(email.trim()&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))return'이메일 주소를 다시 확인해 주세요.';
  return'';
 }
 // Resolves only when the receiver itself said it has this very inquiry. Anything else (no network, an answer that can't be read, an

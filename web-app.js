@@ -2,7 +2,7 @@
 // native.js uses it when the app does not run inside Capacitor. The saved data is in web-store.js.
 
 // The web app's own number, apart from the Android one (package.json, build.gradle). Raise it with every published change.
-export const WEB_VERSION='0.6.3';
+export const WEB_VERSION='0.6.4';
 
 // The browser's back (the button, or a swipe from the edge on an iPhone) closes what is open, like Android's back button.
 // One extra history entry stands above the page: going back lands on the page itself, step() closes one thing, and the entry is put
@@ -21,6 +21,13 @@ export function noZoom(){
  // iPhones enlarge the page by themselves for small text fields, and there would be no way back: this stops that.
  document.querySelector('meta[name=viewport]').content+=',maximum-scale=1,user-scalable=no';
  for(const name of ['gesturestart','gesturechange'])document.addEventListener(name,e=>e.preventDefault(),{passive:false});
+}
+
+// Text in the app can't be picked out or copied with a long press (owner, 2027-01-01); what someone writes in a field can (style.css).
+export function noCopy(){
+ document.documentElement.classList.add('no-copy');
+ const field=e=>(e.target instanceof Element?e.target:e.target?.parentElement)?.closest('input,textarea');
+ for(const name of ['selectstart','copy'])document.addEventListener(name,e=>{if(!field(e))e.preventDefault()});
 }
 
 export function watchReturn(callback){document.addEventListener('visibilitychange',()=>{if(!document.hidden)callback()})}
